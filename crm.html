@@ -137,11 +137,15 @@ function stage(c){
   if(j.closed === false) return 'lost';
   if(j.closed === true){
     if(c.pay && c.pay.paid) return 'paid';
-    return j.date && j.date < today() ? 'unpaid' : 'jobs';
+    return j.date && lastDay(c) < today() ? 'unpaid' : 'jobs';
   }
   if(c.est && (c.est.assetId || (c.est.options || []).length)) return 'est';
   return 'insp';
 }
+const jobDays = c => Math.max(1, parseInt((c.job || {}).days, 10) || 1);
+const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const lastDay = c => c.job && c.job.date ? addDays(c.job.date, jobDays(c) - 1) : '';
+const SOURCES = ['Facebook','Phone call','Referral','Web form','Other'];
 const jobTotal = c => { const j = c.job || {}; return j.total != null ? j.total : null; };
 
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
@@ -166,7 +170,7 @@ function inspEvent(c){
   return {subject:'Inspection ' + c.name, start:iso(s), end:iso(e), location:c.address, invite:others(me || c.insp.by)};
 }
 function jobEvent(c){
-  const d = new Date(c.job.date + 'T12:00'), n = new Date(d); n.setDate(n.getDate() + 1);
+  const d = new Date(c.job.date + 'T12:00'), n = new Date(d); n.setDate(n.getDate() + jobDays(c));
   const body = [(c.est && c.est.scope) || '', c.job.option ? 'Option: ' + c.job.option : '', c.phone && 'Phone: ' + c.phone].filter(Boolean).join('\n');
   return {subject:c.name + ' ' + money(c.job.total), start:ymd(d), end:ymd(n), allday:true, location:c.address, body, invite:others(me)};
 }
@@ -178,8 +182,8 @@ function nextLine(c){
   const s = stage(c), j = c.job || {};
   if(s === 'insp') return c.insp && c.insp.when ? `<span>Inspection ${esc(fmtWhen(c.insp.when))}</span>${c.insp.by ? `<span class="pill">${esc(c.insp.by)}</span>` : ''}${c.insp.cal ? '' : '<span class="pill warn">Not on calendar</span>'}` : '<span class="pill warn">No inspection date</span>';
   if(s === 'est') return `<span>Estimate out ${esc((c.est.options || []).map(o => money(o.total)).join(' / '))}</span><span class="pill warn">Closed?</span>`;
-  if(s === 'jobs') return `<span>${j.date ? 'Job ' + esc(fmtDay(j.date)) : 'Closed, no date yet'} ${esc(money(j.total))}</span>${j.cal ? '' : '<span class="pill warn">Not on calendar</span>'}`;
-  if(s === 'unpaid') return `<span>Done ${esc(fmtDay(j.date))}, ${esc(money(j.total))}</span><span class="pill warn">Not paid</span>`;
+  if(s === 'jobs') return `<span>${j.date ? 'Job ' + esc(fmtDay(j.date)) + (jobDays(c) > 1 ? ' (' + jobDays(c) + ' days)' : '') : 'Closed, no date yet'} ${esc(money(j.total))}</span>${j.cal ? '' : '<span class="pill warn">Not on calendar</span>'}`;
+  if(s === 'unpaid') return `<span>Done ${esc(fmtDay(lastDay(c)))}, ${esc(money(j.total))}</span><span class="pill warn">Not paid</span>`;
   if(s === 'paid') return `<span>${esc(money(c.pay.amount))} paid</span><span class="pill ok">${c.pay.by === 'Business account' ? 'In business account' : esc(c.pay.by || '') + ' has it'}</span>`;
   return '<span class="muted">Did not go ahead</span>';
 }
@@ -209,6 +213,8 @@ function render(){
 }
 
 function field(id, lab, val, type='text', extra=''){ return `<label for="${id}">${lab}</label><input id="${id}" type="${type}" value="${esc(val)}" ${extra}>`; }
+function srcSelect(id, val){ const known = SOURCES.includes(val) ? val : (val ? 'Other' : ''); return `<select id="${id}"><option value="">Pick one</option>${SOURCES.map(s => `<option${s === known ? ' selected' : ''}>${s}</option>`).join('')}</select>`; }
+function srcValue(selId, otherId){ const v = $('#' + selId).value; return v === 'Other' ? ($('#' + otherId).value.trim() || 'Other') : v; }
 function whoSelect(id, val, withOther){ return `<select id="${id}"><option value="">Who?</option>${['Kevin','William'].concat(withOther ? ['Business account'] : []).map(w => `<option${w === val ? ' selected' : ''}>${w}</option>`).join('')}</select>`; }
 
 function openSheet(m, id){ mode = m; openId = id || null; $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; renderSheet(); $('#sheet').scrollTop = 0; }
@@ -220,6 +226,7 @@ function renderSheet(){
   if(mode === 'new'){
     $('#stitle').textContent = 'New client';
     $('#sbody').innerHTML = `<div class="box">${field('n_name','Name *','')}${field('n_phone','Phone','','tel')}${field('n_email','Email','','email')}${field('n_addr','Address','')}
+      <label for="n_src">Lead source</label>${srcSelect('n_src', '')}<div id="n_srcOtherWrap" hidden>${field('n_srcOther','Where did they come from?','')}</div>
       <div class="row"><div>${field('n_when','Inspection date and time','','datetime-local')}</div><div><label for="n_by">Who's going</label>${whoSelect('n_by',me || 'Kevin')}</div></div>
       <label for="n_notes">Notes</label><textarea id="n_notes" placeholder="What they told you on the phone"></textarea>
       <button class="btn" data-act="create">Save client</button></div>`;
@@ -247,8 +254,8 @@ function renderSheet(){
   const opts = est.options || [];
   const mapUrl = c.address ? 'https://maps.google.com/?q=' + encodeURIComponent(c.address) : '';
   let h = '';
-  h += `<div class="box info">${c.editing ? `${field('e_name','Name',c.name)}${field('e_phone','Phone',c.phone,'tel')}${field('e_email','Email',c.email,'email')}${field('e_addr','Address',c.address)}<button class="btn" data-act="saveInfo">Save</button>` :
-    `${c.address ? `<div><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(c.address)}</a></div>` : ''}${c.phone ? `<div><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a></div>` : ''}${c.email ? `<div>${esc(c.email)}</div>` : ''}<button class="link" data-act="edit">Edit details</button>`}</div>`;
+  h += `<div class="box info">${c.editing ? `${field('e_name','Name',c.name)}${field('e_phone','Phone',c.phone,'tel')}${field('e_email','Email',c.email,'email')}${field('e_addr','Address',c.address)}<label for="e_src">Lead source</label>${srcSelect('e_src', c.source || '')}<div id="e_srcOtherWrap"${c.source && !SOURCES.includes(c.source) ? '' : ' hidden'}>${field('e_srcOther','Where did they come from?', c.source && !SOURCES.includes(c.source) ? c.source : '')}</div><button class="btn" data-act="saveInfo">Save</button>` :
+    `${c.address ? `<div><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(c.address)}</a></div>` : ''}${c.phone ? `<div><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a></div>` : ''}${c.email ? `<div>${esc(c.email)}</div>` : ''}${c.source ? `<div class="muted">Lead source: ${esc(c.source)}</div>` : ''}<button class="link" data-act="edit">Edit details</button>`}</div>`;
   h += `<div class="box"><h3><i>1</i>Inspection${insp.cal ? '<span class="st okt">On calendar</span>' : ''}</h3>
     <div class="row"><div>${field('i_when','Date and time',insp.when || '','datetime-local')}</div><div><label for="i_by">Who's going</label>${whoSelect('i_by',insp.by || '')}</div></div>
     <a class="btn dark" id="inspCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${insp.when ? esc(inspLink(c)) : '#'}" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a>${webLink('inspWeb', insp.when ? inspLink(c, true) : '', !!insp.when)}</div>`;
@@ -263,7 +270,9 @@ function renderSheet(){
   else if(j.closed === false) h += `<p class="muted">Marked as not going ahead.</p><button class="link" data-act="reopen">Undo</button>`;
   else {
     h += `<div class="chips">${opts.map((o,i) => `<button class="chip${j.option === o.label && j.total === o.total ? ' on' : ''}" data-pick="${i}">${esc(o.label)}<small>${esc(money(o.total))}</small></button>`).join('')}</div>
-      <div class="row"><div>${field('j_total','Price',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('j_date','Job day',j.date || '','date')}</div></div>
+      <div class="row"><div>${field('j_total','Price',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('j_date','First day',j.date || '','date')}</div></div>
+      <label for="j_days">Job length</label><select id="j_days">${[1,2,3,4,5,6,7].map(n => `<option value="${n}"${n === jobDays(c) ? ' selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}</select>
+      ${j.date && jobDays(c) > 1 ? `<p class="muted">On the calendar ${esc(fmtDay(j.date))} through ${esc(fmtDay(lastDay(c)))}.</p>` : ''}
       <a class="btn dark" id="jobCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${j.date && j.total ? esc(jobLink(c)) : '#'}" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>${webLink('jobWeb', j.date && j.total ? jobLink(c, true) : '', !!(j.date && j.total))}
       ${j.cal ? '<p class="okt">On the calendar</p>' : ''}<button class="link" data-act="reopen">Undo closed</button>`;
   }
@@ -372,7 +381,7 @@ document.addEventListener('click', async e => {
     const name = $('#n_name').value.trim(); if(!name){ $('#n_name').focus(); toast('Add a name'); return; }
     const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const when = $('#n_when').value;
-    const doc = {id, name, phone:$('#n_phone').value.trim(), email:$('#n_email').value.trim(), address:$('#n_addr').value.trim(), notes:$('#n_notes').value.trim(), insp:{when, by:$('#n_by').value, cal:false}, createdAt:Date.now(), updatedAt:Date.now()};
+    const doc = {id, name, phone:$('#n_phone').value.trim(), email:$('#n_email').value.trim(), address:$('#n_addr').value.trim(), source:srcValue('n_src','n_srcOther'), notes:$('#n_notes').value.trim(), insp:{when, by:$('#n_by').value, cal:false}, createdAt:Date.now(), updatedAt:Date.now()};
     t.setAttribute('aria-disabled','true');
     try{ await api('save', {client: doc}); online = true; clients.push(doc); tab = 'insp'; openSheet('client', id); toast(when ? 'Saved. Now add it to Outlook.' : 'Saved'); }
     catch(err){ t.removeAttribute('aria-disabled'); toast('Could not save: ' + (err.message || err.code)); }
@@ -385,7 +394,7 @@ document.addEventListener('click', async e => {
   }
   if(!c) return;
   if(a === 'edit'){ c.editing = true; renderSheet(); return; }
-  if(a === 'saveInfo'){ c.editing = false; await save(c.id, {name:$('#e_name').value.trim() || c.name, phone:$('#e_phone').value.trim(), email:$('#e_email').value.trim(), address:$('#e_addr').value.trim()}); renderSheet(); return; }
+  if(a === 'saveInfo'){ c.editing = false; await save(c.id, {name:$('#e_name').value.trim() || c.name, phone:$('#e_phone').value.trim(), email:$('#e_email').value.trim(), address:$('#e_addr').value.trim(), source:srcValue('e_src','e_srcOther')}); renderSheet(); return; }
   if(a === 'addOpt'){ await save(c.id, {est: Object.assign({}, c.est, {options:(c.est && c.est.options || []).concat([{label:'Option', total:0}])})}); return; }
   if(a === 'won'){ const o = (c.est && c.est.options || []); await save(c.id, {job: Object.assign({}, c.job, {closed:true}, o.length === 1 ? {option:o[0].label, total:o[0].total} : {})}); return; }
   if(a === 'lost'){ await save(c.id, {job: Object.assign({}, c.job, {closed:false})}); toast('Marked as not going ahead'); return; }
@@ -403,9 +412,10 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
   const c = cur(), id = e.target.id;
   if(id === 'pdf' && e.target.files[0]){ handlePdf(e.target.files[0]); return; }
+  if(id === 'n_src' || id === 'e_src'){ const w = $('#' + id + 'OtherWrap'); if(w) w.hidden = e.target.value !== 'Other'; return; }
   if(!c || mode !== 'client') return;
   if(id === 'i_when' || id === 'i_by') await save(c.id, {insp: Object.assign({}, c.insp, {when:$('#i_when').value, by:$('#i_by').value, cal:false})});
-  else if(id === 'j_date' || id === 'j_total') await save(c.id, {job: Object.assign({}, c.job, {date:$('#j_date').value, total:num($('#j_total').value), cal:false})});
+  else if(id === 'j_date' || id === 'j_total' || id === 'j_days') await save(c.id, {job: Object.assign({}, c.job, {date:$('#j_date').value, total:num($('#j_total').value), days:parseInt($('#j_days').value, 10) || 1, cal:false})});
   else if(id === 'notes') await save(c.id, {notes: e.target.value});
   else if(id === 'scope') await save(c.id, {est: Object.assign({}, c.est, {scope: e.target.value})});
   else if(e.target.dataset.ol != null || e.target.dataset.ot != null){
