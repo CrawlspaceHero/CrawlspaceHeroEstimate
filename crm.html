@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crawlspace Hero CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<style>
+/* VOICE: plain, quick, built for a guy on a job site with one thumb free
+   IDEA: a job board in the truck: each client a card that moves left to right through the week
+   PICTURE: the working list itself, with the next action on every card
+   COLOUR and TYPE: brand yellow #F8C128 and charcoal #1D2327; Montserrat heads, Nunito Sans body
+   LAYOUT: dark top bar, stage tabs, card list; a full screen sheet for each client */
+:root{color-scheme:light dark;--y:#F8C128;--d:#1D2327;--bg:light-dark(#f4f4f1,#121517);--card:light-dark(#fff,#1c2124);--ink:light-dark(#1D2327,#eef0f1);--mute:light-dark(#5d666c,#9aa4aa);--line:light-dark(#e2e2dc,#2c3337);--ok:light-dark(#1f7a3a,#5cc77d);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.top{background:var(--d);color:#fff;padding:14px max(4vw,14px) 0;position:sticky;top:0;z-index:5}
+.bar{display:flex;align-items:center;gap:10px;max-width:900px;margin:0 auto}
+.bar h1{font-size:20px;font-weight:800;flex:1;color:var(--y)}
+.bar h1 span{color:#fff;font-weight:600}
+.ibtn{background:transparent;border:1px solid #ffffff40;color:#fff;border-radius:10px;min-height:44px;padding:0 12px}
+.add{background:var(--y);color:var(--d);border:0;border-radius:10px;min-height:44px;padding:0 16px;font-family:Montserrat;font-weight:800}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:900px;margin:12px auto 0;scrollbar-width:none}
+.tab{flex:none;background:none;border:0;color:#c9cfd2;padding:10px 12px 12px;border-bottom:3px solid transparent;font-weight:700;white-space:nowrap;min-height:44px}
+.tab.on{color:#fff;border-color:var(--y)}
+.tab b{display:inline-block;min-width:22px;padding:0 6px;margin-left:6px;border-radius:20px;background:#ffffff1f;font-size:13px;text-align:center}
+.tab.alert b{background:var(--y);color:var(--d)}
+main{max-width:900px;margin:0 auto;padding:14px max(4vw,14px) 80px}
+.search{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 14px;font-size:16px;margin-bottom:12px}
+.note{background:light-dark(#fff6d6,#2e2a17);border:1px solid var(--y);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:15px}
+.note button{background:none;border:0;text-decoration:underline;font-weight:700;padding:0}
+.list{display:grid;gap:10px}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;border-left:6px solid var(--y)}
+.card h3{font-size:17px}
+.card .addr{color:var(--mute);font-size:14px;margin-top:2px}
+.card .next{margin-top:8px;font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:6px 12px}
+.pill{display:inline-block;border-radius:20px;padding:1px 10px;font-size:13px;font-weight:700;background:light-dark(#eef0f1,#2a3135)}
+.pill.warn{background:var(--y);color:var(--d)}
+.pill.ok{background:light-dark(#dff3e5,#173322);color:var(--ok)}
+.empty{text-align:center;color:var(--mute);padding:48px 12px}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;display:none}
+.sheet.open{display:block}
+.shead{position:sticky;top:0;background:var(--d);color:#fff;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);z-index:2}
+.shead h2{flex:1;font-size:18px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbody{max-width:640px;margin:0 auto;padding:14px max(4vw,14px) 60px;display:grid;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.box h3{font-size:15px;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.box h3 i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--y);color:var(--d);display:grid;place-items:center;font-size:13px;flex:none}
+.box h3 .st{margin-left:auto;font-family:"Nunito Sans";font-size:13px}
+.box.dim{opacity:.55}
+label{display:block;font-size:14px;font-weight:700;color:var(--mute);margin-top:10px}
+input,select,textarea{display:block;width:100%;min-height:46px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:16px}
+textarea{min-height:84px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:12px;border:0;background:var(--y);color:var(--d);font-family:Montserrat;font-weight:800;font-size:15px;text-decoration:none;margin-top:12px;padding:0 14px;text-align:center}
+.btn.dark{background:var(--d);color:#fff}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-family:"Nunito Sans";font-weight:700}
+.btn[aria-disabled=true]{opacity:.4;pointer-events:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .btn{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 14px;min-height:48px;font-weight:700;text-align:left}
+.chip small{display:block;font-weight:600;color:var(--mute)}
+.chip.on{border-color:var(--y);background:light-dark(#fff6d6,#2e2a17)}
+.info a{color:inherit;font-weight:700}
+.info div{margin:3px 0}
+.muted{color:var(--mute);font-size:14px}
+.okt{color:var(--ok);font-weight:700}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;padding:8px 0;font-size:14px;min-height:40px}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) 120px 40px;gap:8px;align-items:center;margin-top:6px}
+.opt input{margin:0}
+.opt button{min-height:46px;border:1px solid var(--line);border-radius:10px;background:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--d);color:#fff;padding:10px 18px;border-radius:12px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:420px){.row{grid-template-columns:1fr}.bar h1 span{display:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <h1>Crawlspace Hero <span>Jobs</span></h1>
+    <button class="ibtn" id="gear" aria-label="Settings">Settings</button>
+    <button class="add" id="newBtn">+ New</button>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main>
+  <div id="banner"></div>
+  <input class="search" id="q" type="search" placeholder="Search name, address or phone" aria-label="Search clients">
+  <div class="list" id="list"><div class="empty">Loading your clients...</div></div>
+</main>
+<section class="sheet" id="sheet" aria-modal="true" role="dialog">
+  <div class="shead"><button class="ibtn" id="close">Back</button><h2 id="stitle"></h2></div>
+  <div class="sbody" id="sbody"></div>
+</section>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null || isNaN(n) ? '' : '$' + Math.round(n).toLocaleString('en-US');
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const fmtDay = s => { if(!s) return ''; const d = new Date(s.length > 10 ? s : s + 'T12:00'); return d.toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); };
+const fmtWhen = s => { if(!s) return ''; const d = new Date(s); return fmtDay(s) + ', ' + d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}); };
+
+// Data lives in a Google Sheet behind a Google Apps Script web app. The PIN is not in this page:
+// each phone enters it once and keeps it in its own storage, same as the estimate tracker.
+const API_URL = 'https://script.google.com/macros/s/AKfycbwhMYk43dtfIDzvAuKRi61O2lYtUbAjjFnwSgeBGdYb4jSArPfgIrbIB0HwQF6wlNXaJQ/exec';
+const PIN_KEY = 'ch_crmPin', ME_KEY = 'ch_crmMe';
+const ls = {get:k => { try{ return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set:(k,v) => { try{ localStorage.setItem(k, v); } catch(e){} }};
+let pin = ls.get(PIN_KEY), me = ls.get(ME_KEY);
+let clients = [], settings = {kevin:'Mulcaire@nhitn.com'}, tab = 'insp', q = '', openId = null, mode = null, loaded = false, online = true;
+const EMAIL = who => who === 'Kevin' ? settings.kevin : who === 'William' ? settings.william : '';
+const others = who => ['Kevin','William'].filter(w => w !== who).map(EMAIL).filter(Boolean);
+async function api(action, body){
+  const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(Object.assign({token:pin, action}, body || {}))});
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.error || 'Server said no');
+  return j;
+}
+const ITEMS = [["Aprilaire E70 Dehumidifier — Purchase", "Aprilaire E70 dehumidifier"], ["Aprilaire E080 Dehumidifier — Purchase", "Aprilaire E080 dehumidifier"], ["Aprilaire E100 Dehumidifier — Purchase", "Aprilaire E100 dehumidifier"], ["Electrical Subcontractor", "dedicated outlet (electrician)"], ["Thermal Wall Insulation — R-22", "R-22 thermal wall insulation"], ["Mold Remediation — Full Scope", "full mold remediation"], ["Spot Mold Remediation", "spot mold remediation"], ["Sump Pump — with Dedicated Outlet", "sump pump with dedicated outlet"], ["Flooded Crawlspace Pump Out", "flooded crawlspace pump out and drying"], ["2\" x 6\" Drain (YCS)", "YCS 2x6 drain"], ["EZ Flow Perimeter Drainage", "EZ Flow perimeter drainage"], ["Drainage Mat (under encapsulation)", "drainage mat"], ["Insulation Removal & Disposal", "insulation removal"], ["New Crawlspace Door", "new crawlspace door"], ["New Custom Crawlspace PVC Door", "custom PVC crawlspace door"], ["Crawlspace String Lights — 50 ft", "string lights"], ["Crawlspace Fogging", "fogging"], ["Jobsite Debris Removal", "debris removal"], ["Downspout Extension", "downspout extensions"], ["10 Mil Vapor Barrier — Ground Only", "10 mil ground vapor barrier"], ["6 Mil Black Vapor Barrier — Ground Only", "6 mil ground vapor barrier"], ["Floor Support Jack Posts", "floor support jack posts"]];
+const TABS = [['insp','Inspections'],['est','Estimates out'],['jobs','Scheduled'],['unpaid','Unpaid'],['paid','Paid'],['lost','Lost']];
+
+function stage(c){
+  const j = c.job || {};
+  if(j.closed === false) return 'lost';
+  if(j.closed === true){
+    if(c.pay && c.pay.paid) return 'paid';
+    return j.date && j.date < today() ? 'unpaid' : 'jobs';
+  }
+  if(c.est && (c.est.assetId || (c.est.options || []).length)) return 'est';
+  return 'insp';
+}
+const jobTotal = c => { const j = c.job || {}; return j.total != null ? j.total : null; };
+
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
+
+function outlook({subject, start, end, allday, location, body, invite}){
+  const to = (invite || []).join(',');
+  const p = {path:'/calendar/action/compose', rru:'addevent', subject, startdt:start, enddt:end, location:location || '', body:body || ''};
+  if(allday) p.allday = 'true';
+  if(to) p.to = to;
+  return 'https://outlook.office.com/calendar/0/deeplink/compose?' + Object.entries(p).map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
+}
+function inspLink(c){
+  const s = new Date(c.insp.when), e = new Date(s.getTime() + 60*60000);
+  const iso = d => ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
+  return outlook({subject:'Inspection ' + c.name, start:iso(s), end:iso(e), location:c.address, invite:others(me || c.insp.by)});
+}
+function jobLink(c){
+  const d = new Date(c.job.date + 'T12:00'), n = new Date(d); n.setDate(n.getDate() + 1);
+  const body = [(c.est && c.est.scope) || '', c.job.option ? 'Option: ' + c.job.option : '', c.phone && 'Phone: ' + c.phone].filter(Boolean).join('\n');
+  return outlook({subject:c.name + ' ' + money(c.job.total), start:ymd(d), end:ymd(n), allday:true, location:c.address, body, invite:others(me)});
+}
+
+function nextLine(c){
+  const s = stage(c), j = c.job || {};
+  if(s === 'insp') return c.insp && c.insp.when ? `<span>Inspection ${esc(fmtWhen(c.insp.when))}</span>${c.insp.by ? `<span class="pill">${esc(c.insp.by)}</span>` : ''}${c.insp.cal ? '' : '<span class="pill warn">Not on calendar</span>'}` : '<span class="pill warn">No inspection date</span>';
+  if(s === 'est') return `<span>Estimate out ${esc((c.est.options || []).map(o => money(o.total)).join(' / '))}</span><span class="pill warn">Closed?</span>`;
+  if(s === 'jobs') return `<span>${j.date ? 'Job ' + esc(fmtDay(j.date)) : 'Closed, no date yet'} ${esc(money(j.total))}</span>${j.cal ? '' : '<span class="pill warn">Not on calendar</span>'}`;
+  if(s === 'unpaid') return `<span>Done ${esc(fmtDay(j.date))}, ${esc(money(j.total))}</span><span class="pill warn">Not paid</span>`;
+  if(s === 'paid') return `<span>${esc(money(c.pay.amount))} paid</span><span class="pill ok">${c.pay.by === 'Business account' ? 'In business account' : esc(c.pay.by || '') + ' has it'}</span>`;
+  return '<span class="muted">Did not go ahead</span>';
+}
+function sortKey(c){
+  const s = stage(c);
+  if(s === 'insp') return (c.insp && c.insp.when) || '9999';
+  if(s === 'jobs' || s === 'unpaid') return c.job.date || '9999';
+  return String(-(c.updatedAt || 0)).padStart(16, '0');
+}
+
+function render(){
+  const counts = {}; TABS.forEach(([k]) => counts[k] = 0);
+  clients.forEach(c => counts[stage(c)]++);
+  $('#tabs').innerHTML = TABS.map(([k,l]) => `<button class="tab${k === tab && !q ? ' on' : ''}${k === 'unpaid' && counts[k] ? ' alert' : ''}" data-tab="${k}">${l}<b>${counts[k]}</b></button>`).join('');
+  const ban = [];
+  if(loaded && !online) ban.push('Can\'t reach the client list right now. Check your signal; changes will not save until it\'s back.');
+  if(loaded && online && !settings.william) ban.push('Add William\'s email so he\'s invited to every inspection and job. <button data-act="settings">Add it</button>');
+  if(counts.unpaid) { const tot = clients.filter(c => stage(c) === 'unpaid').reduce((a,c) => a + (jobTotal(c) || 0), 0); ban.push(`<b>${counts.unpaid} finished job${counts.unpaid > 1 ? 's' : ''} not marked paid</b> (${esc(money(tot))}). <button data-tab="unpaid">See them</button>`); }
+  $('#banner').innerHTML = ban.map(b => `<div class="note">${b}</div>`).join('');
+  if(!loaded){ return; }
+  const ql = q.trim().toLowerCase();
+  let rows = ql ? clients.filter(c => [c.name,c.address,c.phone,c.email].join(' ').toLowerCase().includes(ql)) : clients.filter(c => stage(c) === tab);
+  rows = rows.slice().sort((a,b) => sortKey(a) < sortKey(b) ? -1 : 1);
+  const empty = {insp:'No inspections booked. Tap + New to add a client.', est:'No estimates waiting on an answer.', jobs:'No closed jobs on the schedule.', unpaid:'Everyone who\'s finished has paid.', paid:'Nothing marked paid yet.', lost:'Nobody here.'};
+  $('#list').innerHTML = rows.length ? rows.map(c => `<button class="card" data-open="${esc(c.id)}"><h3>${esc(c.name)}</h3><div class="addr">${esc(c.address || 'No address')}</div><div class="next">${nextLine(c)}</div></button>`).join('') : `<div class="empty">${ql ? 'No match.' : empty[tab]}</div>`;
+  if(openId && mode === 'client') renderSheet();
+}
+
+function field(id, lab, val, type='text', extra=''){ return `<label for="${id}">${lab}</label><input id="${id}" type="${type}" value="${esc(val)}" ${extra}>`; }
+function whoSelect(id, val, withOther){ return `<select id="${id}"><option value="">Who?</option>${['Kevin','William'].concat(withOther ? ['Business account'] : []).map(w => `<option${w === val ? ' selected' : ''}>${w}</option>`).join('')}</select>`; }
+
+function openSheet(m, id){ mode = m; openId = id || null; $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; renderSheet(); $('#sheet').scrollTop = 0; }
+function closeSheet(){ mode = null; openId = null; $('#sheet').classList.remove('open'); document.body.style.overflow = ''; render(); }
+
+function renderSheet(){
+  const a = document.activeElement;
+  if(a && $('#sheet').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && mode === 'client' && renderSheet.lock){ refreshLinks(); return; }
+  if(mode === 'new'){
+    $('#stitle').textContent = 'New client';
+    $('#sbody').innerHTML = `<div class="box">${field('n_name','Name *','')}${field('n_phone','Phone','','tel')}${field('n_email','Email','','email')}${field('n_addr','Address','')}
+      <div class="row"><div>${field('n_when','Inspection date and time','','datetime-local')}</div><div><label for="n_by">Who's going</label>${whoSelect('n_by',me || 'Kevin')}</div></div>
+      <label for="n_notes">Notes</label><textarea id="n_notes" placeholder="What they told you on the phone"></textarea>
+      <button class="btn" data-act="create">Save client</button></div>`;
+    return;
+  }
+  $('#close').hidden = mode === 'login';
+  if(mode === 'login'){
+    $('#stitle').textContent = 'Crawlspace Hero Jobs';
+    $('#sbody').innerHTML = `<div class="box"><h3>Set up this phone</h3><label for="l_me">Whose phone is this?</label><select id="l_me"><option value="">Pick one</option><option${me === 'Kevin' ? ' selected' : ''}>Kevin</option><option${me === 'William' ? ' selected' : ''}>William</option></select>
+      ${field('l_pin','Jobs PIN','','password','inputmode="numeric" autocomplete="off"')}<button class="btn" data-act="login">Open the job list</button><p class="muted">You only do this once on each phone.</p></div>`;
+    return;
+  }
+  if(mode === 'settings'){
+    $('#stitle').textContent = 'Settings';
+    $('#sbody').innerHTML = `<div class="box"><h3>Who gets every calendar invite</h3>${field('s_kevin','Kevin\'s email',settings.kevin || 'Mulcaire@nhitn.com','email')}${field('s_will','William\'s email',settings.william || '','email')}
+      <p class="muted">Whatever you add to Outlook goes on your own calendar and invites the other person, so each of you sees what the other booked.</p><button class="btn" data-act="saveSettings">Save</button></div>
+      <div class="box"><h3>This phone belongs to</h3><div class="two"><button class="btn${me === 'Kevin' ? '' : ' ghost'}" data-me="Kevin">Kevin</button><button class="btn${me === 'William' ? '' : ' ghost'}" data-me="William">William</button></div>
+      <button class="link" data-act="forget">Sign out on this phone</button></div>`;
+    return;
+  }
+  const c = clients.find(x => x.id === openId);
+  if(!c){ closeSheet(); return; }
+  $('#stitle').textContent = c.name;
+  const s = stage(c), insp = c.insp || {}, est = c.est || {}, j = c.job || {}, pay = c.pay || {};
+  const opts = est.options || [];
+  const mapUrl = c.address ? 'https://maps.google.com/?q=' + encodeURIComponent(c.address) : '';
+  let h = '';
+  h += `<div class="box info">${c.editing ? `${field('e_name','Name',c.name)}${field('e_phone','Phone',c.phone,'tel')}${field('e_email','Email',c.email,'email')}${field('e_addr','Address',c.address)}<button class="btn" data-act="saveInfo">Save</button>` :
+    `${c.address ? `<div><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(c.address)}</a></div>` : ''}${c.phone ? `<div><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a></div>` : ''}${c.email ? `<div>${esc(c.email)}</div>` : ''}<button class="link" data-act="edit">Edit details</button>`}</div>`;
+  h += `<div class="box"><h3><i>1</i>Inspection${insp.cal ? '<span class="st okt">On calendar</span>' : ''}</h3>
+    <div class="row"><div>${field('i_when','Date and time',insp.when || '','datetime-local')}</div><div><label for="i_by">Who's going</label>${whoSelect('i_by',insp.by || '')}</div></div>
+    <a class="btn dark" id="inspCal" href="${insp.when ? esc(inspLink(c)) : '#'}" target="_blank" rel="noopener" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a></div>`;
+  h += `<div class="box"><h3><i>2</i>Estimate</h3>${est.assetId && /^https:\/\//.test(est.url || '') ? `<div><a class="info" href="${esc(est.url)}" target="_blank" rel="noopener"><b>${esc(est.fileName || 'Estimate PDF')}</b></a></div>` : ''}
+    <label for="pdf">${est.assetId ? 'Replace estimate PDF' : 'Upload the estimate PDF'}</label><input id="pdf" type="file" accept="application/pdf,.pdf">
+    <div id="readSt" class="muted"></div>
+    ${opts.length || est.assetId ? `<label>Prices from the estimate</label>${opts.map((o,i) => `<div class="opt"><input data-ol="${i}" value="${esc(o.label)}" aria-label="Option name"><input data-ot="${i}" inputmode="decimal" value="${esc(o.total)}" aria-label="Total"><button data-delopt="${i}" aria-label="Remove">x</button></div>`).join('')}<button class="link" data-act="addOpt">+ Add a price</button>
+    <label for="scope">Scope summary (goes on the calendar)</label><textarea id="scope">${esc(est.scope || '')}</textarea>` : ''}</div>`;
+  const canClose = opts.length || est.assetId;
+  h += `<div class="box${canClose || j.closed != null ? '' : ' dim'}"><h3><i>3</i>Did it close?${j.closed === true ? '<span class="st okt">Yes</span>' : j.closed === false ? '<span class="st">No</span>' : ''}</h3>`;
+  if(j.closed == null) h += `<div class="two"><button class="btn" data-act="won">Yes</button><button class="btn ghost" data-act="lost">No</button></div>`;
+  else if(j.closed === false) h += `<p class="muted">Marked as not going ahead.</p><button class="link" data-act="reopen">Undo</button>`;
+  else {
+    h += `<div class="chips">${opts.map((o,i) => `<button class="chip${j.option === o.label && j.total === o.total ? ' on' : ''}" data-pick="${i}">${esc(o.label)}<small>${esc(money(o.total))}</small></button>`).join('')}</div>
+      <div class="row"><div>${field('j_total','Price',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('j_date','Job day',j.date || '','date')}</div></div>
+      <a class="btn dark" id="jobCal" href="${j.date && j.total ? esc(jobLink(c)) : '#'}" target="_blank" rel="noopener" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>
+      ${j.cal ? '<p class="okt">On the calendar</p>' : ''}<button class="link" data-act="reopen">Undo closed</button>`;
+  }
+  h += `</div>`;
+  if(j.closed === true){
+    h += `<div class="box"><h3><i>4</i>Payment${pay.paid ? '<span class="st okt">Paid</span>' : ''}</h3>`;
+    if(pay.paid) h += `<p><b>${esc(money(pay.amount))}</b> paid ${esc(fmtDay(pay.date))}${pay.method ? ' by ' + esc(pay.method.toLowerCase()) : ''}. ${pay.by === 'Business account' ? 'It went into the <b>business account</b>.' : `<b>${esc(pay.by)}</b> has it.`}</p><button class="link" data-act="unpay">Undo paid</button>`;
+    else h += `<div class="row"><div><label for="p_by">Who got the payment</label>${whoSelect('p_by','',true)}</div><div><label for="p_m">How</label><select id="p_m">${['Check','Cash','Card','Financing','Zelle / Venmo'].map(m => `<option>${m}</option>`).join('')}</select></div></div>
+      <div class="row"><div>${field('p_amt','Amount',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('p_date','Date',today(),'date')}</div></div><button class="btn" data-act="pay">Mark paid</button>`;
+    h += `</div>`;
+  }
+  h += `<div class="box"><h3>Notes</h3><textarea id="notes">${esc(c.notes || '')}</textarea></div>
+    <div>${c.confirmDel ? `<div class="box"><p><b>Delete ${esc(c.name)} for good?</b></p><div class="two"><button class="btn dark" data-act="del">Delete</button><button class="btn ghost" data-act="nodel">Keep</button></div></div>` : '<button class="link" data-act="askdel">Delete client</button>'}</div>`;
+  $('#sbody').innerHTML = h;
+}
+
+function refreshLinks(){
+  const c = cur(); if(!c) return;
+  const i = $('#inspCal'), jb = $('#jobCal'), insp = c.insp || {}, j = c.job || {};
+  if(i){ const ok = !!insp.when; i.href = ok ? inspLink(c) : '#'; i.setAttribute('aria-disabled', !ok); }
+  if(jb){ const ok = !!(j.date && j.total); jb.href = ok ? jobLink(c) : '#'; jb.setAttribute('aria-disabled', !ok); }
+}
+async function save(id, patch){
+  const c = clients.find(x => x.id === id); if(!c) return;
+  Object.assign(c, patch, {updatedAt: Date.now()});
+  render();
+  const rec = Object.assign({}, c); delete rec.editing; delete rec.confirmDel;
+  try{ await api('save', {client: rec}); online = true; }
+  catch(e){ online = false; render(); toast('Could not save: ' + e.message); }
+}
+const cur = () => clients.find(x => x.id === openId);
+const num = v => { const n = parseFloat(String(v).replace(/[$,\s]/g,'')); return isNaN(n) ? null : n; };
+
+async function readPdf(file){
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf, isEvalSupported:false}).promise;
+  let t = '';
+  for(let i = 1; i <= pdf.numPages; i++){ const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); t += tc.items.map(x => x.str).join(' ') + '\n'; }
+  return t.replace(/[ \t]+/g,' ');
+}
+function parseTotals(t){
+  const z = t.replace(/\s+/g, ''), out = [], re = /Scopeabovewith(.+?)\$([\d,]+(?:\.\d{2})?)/g; let m;
+  while((m = re.exec(z))){ const label = m[1].replace(/(\d+)Mil/i, '$1 Mil ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); if(!out.some(o => o.label === label)) out.push({label, total: num(m[2])}); }
+  if(!out.length){ const m2 = /Totalforthescopeabove\$([\d,]+(?:\.\d{2})?)/.exec(z); if(m2) out.push({label:'Project total', total:num(m2[1])}); }
+  return out;
+}
+function scopeFrom(t){
+  const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const z = norm(t);
+  const end = z.search(/additionallyrecommended/);
+  const main = end > 0 ? z.slice(0, end) : z;
+  const found = ITEMS.filter(([m]) => main.includes(norm(m))).map(([m, d]) => d);
+  const list = found.filter(d => !(d === 'new crawlspace door' && found.includes('custom PVC crawlspace door')));
+  if(!list.length) return '';
+  const s = list.join(', ');
+  return s[0].toUpperCase() + s.slice(1) + '.';
+}
+async function handlePdf(file){
+  const c = cur(); if(!c) return;
+  const st = () => $('#readSt');
+  const say = m => { const el = st(); if(el) el.textContent = m; };
+  say('Reading the estimate...');
+  let text = '';
+  try{ text = await readPdf(file); } catch(e){ text = ''; }
+  const cut = text.search(/S\s*c\s*o\s*p\s*e\s*o\s*f\s*S\s*e\s*r\s*v\s*i\s*c\s*e\s*s\s*\./);
+  const body = (cut > 0 ? text.slice(0, cut) : text);
+  let options = parseTotals(body), scope = scopeFrom(body), info = {};
+  say('Uploading...');
+  let up = {};
+  try{ const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
+    up = await api('upload', {name: c.name + ' estimate.pdf', b64}); }
+  catch(e){ say('Upload failed: ' + e.message + '. The prices below still saved.'); }
+  const fresh = cur() || c;
+  const patch = {est: Object.assign({}, fresh.est || {}, up.id ? {assetId: up.id, url: up.url, fileName: file.name} : {}, {uploadedAt: Date.now(), options: options.length ? options : ((fresh.est && fresh.est.options) || [{label:'Project total', total:0}]), scope: scope || (fresh.est && fresh.est.scope) || ''})};
+  await save(c.id, patch);
+  if(up.id || !text) say(options.length ? 'Done. Check the prices and summary below.' : 'Saved. Type the prices in below.');
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],#inspCal,#jobCal');
+  if(!t) return;
+  if(t.dataset.tab){ tab = t.dataset.tab; q = ''; $('#q').value = ''; render(); window.scrollTo(0,0); return; }
+  if(t.dataset.open){ openSheet('client', t.dataset.open); return; }
+  const c = cur();
+  if(t.id === 'inspCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {insp: Object.assign({}, c.insp, {cal:true})}); return; }
+  if(t.id === 'jobCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {job: Object.assign({}, c.job, {cal:true})}); return; }
+  if(t.dataset.pick && c){ const o = c.est.options[+t.dataset.pick]; await save(c.id, {job: Object.assign({}, c.job, {option:o.label, total:o.total})}); return; }
+  if(t.dataset.delopt && c){ const options = (c.est.options || []).filter((_,i) => i !== +t.dataset.delopt); await save(c.id, {est: Object.assign({}, c.est, {options})}); return; }
+  const a = t.dataset.act;
+  if(a === 'settings'){ openSheet('settings'); return; }
+  if(t.dataset.me){ me = t.dataset.me; ls.set(ME_KEY, me); renderSheet(); toast('This phone is ' + me + '\'s'); return; }
+  if(a === 'forget'){ ls.set(PIN_KEY, ''); ls.set(ME_KEY, ''); location.reload(); return; }
+  if(a === 'login'){
+    const p = $('#l_pin').value.trim(), who = $('#l_me').value;
+    if(!p || !who){ toast('Enter the PIN and pick your name'); return; }
+    pin = p; me = who;
+    try{ await load(); ls.set(PIN_KEY, p); ls.set(ME_KEY, who); closeSheet(); }
+    catch(e){ pin = ''; toast(/pin/i.test(e.message) ? 'Wrong PIN' : 'Could not connect: ' + e.message); }
+    return;
+  }
+  if(a === 'create'){
+    const name = $('#n_name').value.trim(); if(!name){ $('#n_name').focus(); toast('Add a name'); return; }
+    const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const when = $('#n_when').value;
+    const doc = {id, name, phone:$('#n_phone').value.trim(), email:$('#n_email').value.trim(), address:$('#n_addr').value.trim(), notes:$('#n_notes').value.trim(), insp:{when, by:$('#n_by').value, cal:false}, createdAt:Date.now(), updatedAt:Date.now()};
+    t.setAttribute('aria-disabled','true');
+    try{ await api('save', {client: doc}); online = true; clients.push(doc); tab = 'insp'; openSheet('client', id); toast(when ? 'Saved. Now add it to Outlook.' : 'Saved'); }
+    catch(err){ t.removeAttribute('aria-disabled'); toast('Could not save: ' + (err.message || err.code)); }
+    return;
+  }
+  if(a === 'saveSettings'){
+    const v = {kevin:$('#s_kevin').value.trim(), william:$('#s_will').value.trim()};
+    try{ await api('settings', {settings: v}); settings = v; toast('Saved'); closeSheet(); } catch(err){ toast('Could not save: ' + (err.message || err.code)); }
+    return;
+  }
+  if(!c) return;
+  if(a === 'edit'){ c.editing = true; renderSheet(); return; }
+  if(a === 'saveInfo'){ c.editing = false; await save(c.id, {name:$('#e_name').value.trim() || c.name, phone:$('#e_phone').value.trim(), email:$('#e_email').value.trim(), address:$('#e_addr').value.trim()}); renderSheet(); return; }
+  if(a === 'addOpt'){ await save(c.id, {est: Object.assign({}, c.est, {options:(c.est && c.est.options || []).concat([{label:'Option', total:0}])})}); return; }
+  if(a === 'won'){ const o = (c.est && c.est.options || []); await save(c.id, {job: Object.assign({}, c.job, {closed:true}, o.length === 1 ? {option:o[0].label, total:o[0].total} : {})}); return; }
+  if(a === 'lost'){ await save(c.id, {job: Object.assign({}, c.job, {closed:false})}); toast('Marked as not going ahead'); return; }
+  if(a === 'reopen'){ await save(c.id, {job: Object.assign({}, c.job, {closed:null})}); return; }
+  if(a === 'pay'){
+    const by = $('#p_by').value; if(!by){ toast('Pick who got the payment'); $('#p_by').focus(); return; }
+    await save(c.id, {pay:{paid:true, by, method:$('#p_m').value, amount:num($('#p_amt').value), date:$('#p_date').value || today()}}); toast('Marked paid'); return;
+  }
+  if(a === 'unpay'){ await save(c.id, {pay:{paid:false}}); return; }
+  if(a === 'askdel'){ c.confirmDel = true; renderSheet(); return; }
+  if(a === 'nodel'){ c.confirmDel = false; renderSheet(); return; }
+  if(a === 'del'){ try{ await api('delete', {id: c.id}); clients = clients.filter(x => x.id !== c.id); closeSheet(); toast('Deleted'); } catch(err){ toast('Could not delete'); } return; }
+});
+
+document.addEventListener('change', async e => {
+  const c = cur(), id = e.target.id;
+  if(id === 'pdf' && e.target.files[0]){ handlePdf(e.target.files[0]); return; }
+  if(!c || mode !== 'client') return;
+  if(id === 'i_when' || id === 'i_by') await save(c.id, {insp: Object.assign({}, c.insp, {when:$('#i_when').value, by:$('#i_by').value, cal:false})});
+  else if(id === 'j_date' || id === 'j_total') await save(c.id, {job: Object.assign({}, c.job, {date:$('#j_date').value, total:num($('#j_total').value), cal:false})});
+  else if(id === 'notes') await save(c.id, {notes: e.target.value});
+  else if(id === 'scope') await save(c.id, {est: Object.assign({}, c.est, {scope: e.target.value})});
+  else if(e.target.dataset.ol != null || e.target.dataset.ot != null){
+    const options = (c.est.options || []).map((o,i) => ({label: document.querySelector(`[data-ol="${i}"]`).value, total: num(document.querySelector(`[data-ot="${i}"]`).value)}));
+    await save(c.id, {est: Object.assign({}, c.est, {options})});
+  }
+});
+document.addEventListener('focusin', e => { if($('#sheet').contains(e.target) && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'file') renderSheet.lock = true; });
+document.addEventListener('focusout', () => { renderSheet.lock = false; });
+$('#q').addEventListener('input', e => { q = e.target.value; render(); });
+$('#newBtn').addEventListener('click', () => openSheet('new'));
+$('#gear').addEventListener('click', () => openSheet('settings'));
+$('#close').addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && mode) closeSheet(); });
+
+async function load(){
+  const j = await api('list');
+  online = true;
+  if(j.settings) settings = Object.assign({kevin:'Mulcaire@nhitn.com'}, j.settings);
+  const local = {}; clients.forEach(c => { if(c.editing || c.confirmDel) local[c.id] = {editing:c.editing, confirmDel:c.confirmDel}; });
+  clients = (j.clients || []).map(c => Object.assign(c, local[c.id] || {}));
+  loaded = true; render();
+}
+async function refresh(){
+  if(!pin || document.hidden || (mode && mode !== 'client') || renderSheet.lock) return;
+  try{ await load(); } catch(e){ if(/pin/i.test(e.message)){ ls.set(PIN_KEY, ''); pin = ''; openSheet('login'); } else { online = false; render(); } }
+}
+render();
+try{ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch(e){}
+if(!pin || !me) openSheet('login'); else refresh();
+setInterval(refresh, 20000);
+document.addEventListener('visibilitychange', refresh);
+}
+</script>
+</body>
+</html>
