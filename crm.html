@@ -153,16 +153,26 @@ function outlook({subject, start, end, allday, location, body, invite}){
   if(to) p.to = to;
   return 'https://outlook.office.com/calendar/0/deeplink/compose?' + Object.entries(p).map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
 }
-function inspLink(c){
+// On a phone, open the Outlook app itself (ms-outlook:// link); on a computer, Outlook on the web.
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+function outlookApp({subject, start, end, allday, location, body, invite}){
+  const p = {title:subject, start, end, location:location || '', description:body || '', attendees:(invite || []).join(',')};
+  if(allday) p.allday = 'true';
+  return 'ms-outlook://events/new?' + Object.entries(p).filter(([k,v]) => v).map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
+}
+function inspEvent(c){
   const s = new Date(c.insp.when), e = new Date(s.getTime() + 60*60000);
   const iso = d => ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
-  return outlook({subject:'Inspection ' + c.name, start:iso(s), end:iso(e), location:c.address, invite:others(me || c.insp.by)});
+  return {subject:'Inspection ' + c.name, start:iso(s), end:iso(e), location:c.address, invite:others(me || c.insp.by)};
 }
-function jobLink(c){
+function jobEvent(c){
   const d = new Date(c.job.date + 'T12:00'), n = new Date(d); n.setDate(n.getDate() + 1);
   const body = [(c.est && c.est.scope) || '', c.job.option ? 'Option: ' + c.job.option : '', c.phone && 'Phone: ' + c.phone].filter(Boolean).join('\n');
-  return outlook({subject:c.name + ' ' + money(c.job.total), start:ymd(d), end:ymd(n), allday:true, location:c.address, body, invite:others(me)});
+  return {subject:c.name + ' ' + money(c.job.total), start:ymd(d), end:ymd(n), allday:true, location:c.address, body, invite:others(me)};
 }
+const inspLink = (c, web) => PHONE && !web ? outlookApp(inspEvent(c)) : outlook(inspEvent(c));
+const jobLink = (c, web) => PHONE && !web ? outlookApp(jobEvent(c)) : outlook(jobEvent(c));
+const webLink = (id, href, show) => PHONE ? `<a class="link" id="${id}" href="${show ? esc(href) : '#'}" target="_blank" rel="noopener"${show ? '' : ' hidden'}>Outlook app not working? Open in browser instead</a>` : '';
 
 function nextLine(c){
   const s = stage(c), j = c.job || {};
@@ -241,7 +251,7 @@ function renderSheet(){
     `${c.address ? `<div><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(c.address)}</a></div>` : ''}${c.phone ? `<div><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a></div>` : ''}${c.email ? `<div>${esc(c.email)}</div>` : ''}<button class="link" data-act="edit">Edit details</button>`}</div>`;
   h += `<div class="box"><h3><i>1</i>Inspection${insp.cal ? '<span class="st okt">On calendar</span>' : ''}</h3>
     <div class="row"><div>${field('i_when','Date and time',insp.when || '','datetime-local')}</div><div><label for="i_by">Who's going</label>${whoSelect('i_by',insp.by || '')}</div></div>
-    <a class="btn dark" id="inspCal" href="${insp.when ? esc(inspLink(c)) : '#'}" target="_blank" rel="noopener" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a></div>`;
+    <a class="btn dark" id="inspCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${insp.when ? esc(inspLink(c)) : '#'}" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a>${webLink('inspWeb', insp.when ? inspLink(c, true) : '', !!insp.when)}</div>`;
   h += `<div class="box"><h3><i>2</i>Estimate</h3>${est.assetId && /^https:\/\//.test(est.url || '') ? `<div><a class="info" href="${esc(est.url)}" target="_blank" rel="noopener"><b>${esc(est.fileName || 'Estimate PDF')}</b></a></div>` : ''}
     <label for="pdf">${est.assetId ? 'Replace estimate PDF' : 'Upload the estimate PDF'}</label><input id="pdf" type="file" accept="application/pdf,.pdf">
     <div id="readSt" class="muted"></div>
@@ -254,7 +264,7 @@ function renderSheet(){
   else {
     h += `<div class="chips">${opts.map((o,i) => `<button class="chip${j.option === o.label && j.total === o.total ? ' on' : ''}" data-pick="${i}">${esc(o.label)}<small>${esc(money(o.total))}</small></button>`).join('')}</div>
       <div class="row"><div>${field('j_total','Price',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('j_date','Job day',j.date || '','date')}</div></div>
-      <a class="btn dark" id="jobCal" href="${j.date && j.total ? esc(jobLink(c)) : '#'}" target="_blank" rel="noopener" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>
+      <a class="btn dark" id="jobCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${j.date && j.total ? esc(jobLink(c)) : '#'}" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>${webLink('jobWeb', j.date && j.total ? jobLink(c, true) : '', !!(j.date && j.total))}
       ${j.cal ? '<p class="okt">On the calendar</p>' : ''}<button class="link" data-act="reopen">Undo closed</button>`;
   }
   h += `</div>`;
@@ -275,6 +285,9 @@ function refreshLinks(){
   const i = $('#inspCal'), jb = $('#jobCal'), insp = c.insp || {}, j = c.job || {};
   if(i){ const ok = !!insp.when; i.href = ok ? inspLink(c) : '#'; i.setAttribute('aria-disabled', !ok); }
   if(jb){ const ok = !!(j.date && j.total); jb.href = ok ? jobLink(c) : '#'; jb.setAttribute('aria-disabled', !ok); }
+  const iw = $('#inspWeb'), jw = $('#jobWeb');
+  if(iw){ iw.hidden = !insp.when; if(insp.when) iw.href = inspLink(c, true); }
+  if(jw){ const ok = !!(j.date && j.total); jw.hidden = !ok; if(ok) jw.href = jobLink(c, true); }
 }
 async function save(id, patch){
   const c = clients.find(x => x.id === id); if(!c) return;
@@ -333,11 +346,12 @@ async function handlePdf(file){
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],#inspCal,#jobCal');
+  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],#inspCal,#jobCal,#inspWeb,#jobWeb');
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; q = ''; $('#q').value = ''; render(); window.scrollTo(0,0); return; }
   if(t.dataset.open){ openSheet('client', t.dataset.open); return; }
   const c = cur();
+  if((t.id === 'inspWeb' || t.id === 'jobWeb') && c){ save(c.id, t.id === 'inspWeb' ? {insp: Object.assign({}, c.insp, {cal:true})} : {job: Object.assign({}, c.job, {cal:true})}); return; }
   if(t.id === 'inspCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {insp: Object.assign({}, c.insp, {cal:true})}); return; }
   if(t.id === 'jobCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {job: Object.assign({}, c.job, {cal:true})}); return; }
   if(t.dataset.pick && c){ const o = c.est.options[+t.dataset.pick]; await save(c.id, {job: Object.assign({}, c.job, {option:o.label, total:o.total})}); return; }
