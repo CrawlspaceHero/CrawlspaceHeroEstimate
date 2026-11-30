@@ -169,10 +169,11 @@ function inspEvent(c){
   const iso = d => ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
   return {subject:'Inspection ' + c.name, start:iso(s), end:iso(e), location:c.address, invite:others(me || c.insp.by)};
 }
+// All day events are sent with a noon time so Outlook can't shift them a day when it converts time zones.
 function jobEvent(c){
   const d = new Date(c.job.date + 'T12:00'), n = new Date(d); n.setDate(n.getDate() + jobDays(c));
   const body = [(c.est && c.est.scope) || '', c.job.option ? 'Option: ' + c.job.option : '', c.phone && 'Phone: ' + c.phone].filter(Boolean).join('\n');
-  return {subject:c.name + ' ' + money(c.job.total), start:ymd(d), end:ymd(n), allday:true, location:c.address, body, invite:others(me)};
+  return {subject:c.name + ' ' + money(c.job.total), start:ymd(d) + 'T12:00:00', end:ymd(n) + 'T12:00:00', allday:true, location:c.address, body, invite:others(me)};
 }
 const inspLink = (c, web) => PHONE && !web ? outlookApp(inspEvent(c)) : outlook(inspEvent(c));
 const jobLink = (c, web) => PHONE && !web ? outlookApp(jobEvent(c)) : outlook(jobEvent(c));
