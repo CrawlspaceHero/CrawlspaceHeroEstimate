@@ -1642,9 +1642,28 @@ async function shareEmailPdf(){
 }
 function openEstimateEmail(){ openMailDraft(emailParts()); }
 function openEstimateMailApp(){ openMailApp(emailParts()); }
+function preparedByName(){ const v = (document.getElementById('preparedBy') || {}).value || ''; return v === 'William' ? 'William' : 'Kevin'; }
+async function connectOutlook(){
+  const st = document.getElementById('emailStatus');
+  const w = window.open('', '_blank');
+  try {
+    const r = await crmCall('msloginurl', { who: preparedByName() });
+    if(w){ w.location.href = r.url; } else { location.href = r.url; }
+    st.className = 'tracker-status';
+    st.textContent = 'Sign in with Microsoft in the window that opened. When it says Outlook connected, come back here and tap Save to CRM + Email Estimate again.';
+  } catch(e){
+    if(w) w.close();
+    st.className = 'tracker-status err'; st.textContent = 'Could not start the Outlook sign in: ' + (e && e.message ? e.message : e);
+  }
+}
+function openOutlookDrafts(link){
+  if(PDF_IS_MOBILE){ location.href = 'ms-outlook://'; }
+  else { window.open(link || 'https://outlook.office.com/mail/drafts', '_blank'); }
+}
 async function emailEstimate(){
   const st = document.getElementById('emailStatus');
   const btn = document.getElementById('emailBtn');
+  const esc = function(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
   st.className = 'tracker-status'; st.textContent = 'Making the PDF…';
   btn.disabled = true;
   try {
@@ -1655,22 +1674,27 @@ async function emailEstimate(){
     try { crm = await saveToCrm(blob, name); } catch(e){ crm = { ok: false, why: 'Could not save to the CRM (' + (e && e.message ? e.message : e) + ').' }; }
     const crmLine = crm.ok ? 'Saved to the CRM under ' + crm.name + ', step 2 Estimate' + (crm.created ? ' (new client added)' : '') + ' ✓' : crm.why;
     const p = emailParts();
-    const esc = function(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
-    const cc = p.cc ? ' CC ' + esc(p.cc) + '.' : '';
-    if(PDF_IS_MOBILE){
-      st.className = 'tracker-status ' + (crm.ok ? 'ok' : 'err');
+    st.textContent = 'Making the Outlook draft…';
+    let d;
+    try { d = await crmCall('draft', { who: preparedByName(), to: p.to, cc: p.cc, subject: p.subject, body: p.body, fileName: name, b64: await blobToB64(blob) }); }
+    catch(e){ d = { ok: false, error: e && e.message ? e.message : String(e), needConnect: /not connected|fresh sign in/i.test(String(e && e.message)) }; }
+    if(d.ok){
+      window.__draftLink = d.webLink || '';
+      st.className = 'tracker-status ok';
       st.innerHTML = '<div>' + esc(crmLine) + '</div>' +
-        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="shareEmailPdf()">1. Tap here, then Save to Files</button>' +
-        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">Saves the PDF on your phone so you can attach it.</div>' +
-        '<div id="emailStep2"><button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">2. Open the email in Outlook</button>' +
-        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Tap the paperclip in Outlook and pick the PDF from Files.</div>' +
-        '<div style="margin-top:6px"><a href="#" onclick="openEstimateMailApp();return false;" style="font-size:12px;color:var(--muted)">Use the iPhone Mail app instead</a></div></div>';
+        '<div style="margin-top:6px">Draft is in your Outlook Drafts with the PDF attached, To, CC and subject filled in ✓</div>' +
+        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openOutlookDrafts(window.__draftLink)">Open Outlook</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">Go to Drafts, check it over and hit Send.</div>';
+    } else if(d.needConnect){
+      st.className = 'tracker-status err';
+      st.innerHTML = '<div>' + esc(crmLine) + '</div>' +
+        '<div style="margin-top:6px">Outlook needs a one time connection for ' + esc(preparedByName()) + '.</div>' +
+        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="connectOutlook()">Connect Outlook (one time)</button>';
     } else {
-      pdfDownload(blob, name);
-      st.className = 'tracker-status ' + (crm.ok ? 'ok' : 'err');
-      st.innerHTML = '<div>' + esc(crmLine) + ' The PDF saved to your Downloads.</div>' +
-        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">Open the email in Outlook</button>' +
-        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Drag the PDF from Downloads into the email to attach it.</div>';
+      st.className = 'tracker-status err';
+      st.innerHTML = '<div>' + esc(crmLine) + '</div><div style="margin-top:6px">Could not make the Outlook draft: ' + esc(d.error || 'unknown error') + '</div>' +
+        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">Open the email in Outlook instead</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in. Attach the PDF yourself.</div>';
     }
   } catch(e){
     st.className = 'tracker-status err'; st.textContent = 'Problem: ' + (e && e.message ? e.message : e);
