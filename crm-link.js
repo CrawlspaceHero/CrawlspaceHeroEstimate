@@ -1,7 +1,7 @@
 // Links the proposal generator to the Crawlspace Hero jobs app (crm.html).
 // Adds a "Fill from recent clients" button above the client fields. It lists the
-// 5 newest clients whose inspection belongs to whoever this phone is set up for
-// in the jobs app, and fills name, address, phone, email and Prepared by.
+// 10 newest clients (Kevin's and William's) from the jobs app, and fills name,
+// address, phone, email, and Prepared by with whoever this phone is set up for.
 (function () {
   var nameInput = document.getElementById('clientName');
   if (!nameInput) return; // customer quote view: do nothing
@@ -70,17 +70,18 @@
         var mine = (j.clients || []).filter(function (c) {
           var by = c.insp && c.insp.by;
           var lost = c.job && c.job.closed === false;
-          return !lost && (by === me || !by);
-        }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 5);
+          return !lost;
+        }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 10);
         list.textContent = '';
-        if (!mine.length) { msg('No clients for ' + me + ' yet.', true); return; }
+        if (!mine.length) { msg('No clients yet.', true); return; }
         mine.forEach(function (c) {
           var b = document.createElement('button');
           b.type = 'button';
           b.style.cssText = 'text-align:left;padding:10px 12px;border:1px solid #ddd;border-radius:10px;background:#fff;cursor:pointer;min-height:44px;font-size:15px';
           var n = document.createElement('b'); n.textContent = c.name || 'No name';
           var s = document.createElement('div'); s.style.cssText = 'font-size:13px;color:#666;font-weight:400';
-          s.textContent = c.address || 'No address';
+          var who = c.insp && c.insp.by;
+          s.textContent = (who ? who + "'s client \u00b7 " : '') + (c.address || 'No address');
           b.appendChild(n); b.appendChild(s);
           b.addEventListener('click', function () { fill(c, me); });
           list.appendChild(b);
