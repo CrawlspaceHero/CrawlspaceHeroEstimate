@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="invoice.js?v=1"></script>
 <style>
 /* VOICE: plain, quick, built for a guy on a job site with one thumb free
    IDEA: a job board in the truck: each client a card that moves left to right through the week
@@ -78,6 +79,16 @@ textarea{min-height:84px;resize:vertical}
 .opt{display:grid;grid-template-columns:minmax(0,1fr) 120px 40px;gap:8px;align-items:center;margin-top:6px}
 .opt input{margin:0}
 .opt button{min-height:46px;border:1px solid var(--line);border-radius:10px;background:none}
+.invi{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:var(--bg)}
+.invi input,.invi textarea{background:var(--card)}
+.invh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.invh input{margin:0;font-weight:700}
+.invx{min-height:46px;border:1px solid var(--line);border-radius:10px;background:none;padding:0 12px;color:var(--bad);font-weight:700}
+.inv3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.invt{min-height:46px;margin-top:4px;display:flex;align-items:center;font-weight:800}
+.invsum{display:flex;justify-content:space-between;padding:4px 0}
+.invchk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;margin-top:0}
+.invchk input{width:24px;min-height:24px;margin:0;flex:none}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--d);color:#fff;padding:10px 18px;border-radius:12px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -250,6 +261,7 @@ function renderSheet(){
   }
   const c = clients.find(x => x.id === openId);
   if(!c){ closeSheet(); return; }
+  if(mode === 'invoice'){ $('#stitle').textContent = CHInvoice.title(c); $('#sbody').innerHTML = CHInvoice.render(c); return; }
   $('#stitle').textContent = c.name;
   const s = stage(c), insp = c.insp || {}, est = c.est || {}, j = c.job || {}, pay = c.pay || {};
   const opts = est.options || [];
@@ -284,6 +296,8 @@ function renderSheet(){
     else h += `<div class="row"><div><label for="p_by">Who got the payment</label>${whoSelect('p_by','',true)}</div><div><label for="p_m">How</label><select id="p_m">${['Check','Cash','Card','Financing','Zelle / Venmo'].map(m => `<option>${m}</option>`).join('')}</select></div></div>
       <div class="row"><div>${field('p_amt','Amount',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('p_date','Date',today(),'date')}</div></div><button class="btn" data-act="pay">Mark paid</button>`;
     h += `</div>`;
+    const inv = c.invoice || {};
+    h += `<div class="box"><h3><i>5</i>Invoice${inv.url ? '<span class="st okt">Made</span>' : ''}</h3><p class="muted">Builds the invoice PDF from the estimate. You can remove services, add items, take off a Google review discount and change the total.</p><button class="btn dark" data-act="invoice">${inv.url ? 'Open the invoice' : 'Make an invoice'}</button>${inv.url ? `<p class="muted">Last one: <a href="${esc(inv.url)}" target="_blank" rel="noopener">open it in Drive</a></p>` : ''}</div>`;
   }
   h += `<div class="box"><h3>Notes</h3><textarea id="notes">${esc(c.notes || '')}</textarea></div>
     <div>${c.confirmDel ? `<div class="box"><p><b>Delete ${esc(c.name)} for good?</b></p><div class="two"><button class="btn dark" data-act="del">Delete</button><button class="btn ghost" data-act="nodel">Keep</button></div></div>` : '<button class="link" data-act="askdel">Delete client</button>'}</div>`;
@@ -343,24 +357,26 @@ async function handlePdf(file){
   try{ text = await readPdf(file); } catch(e){ text = ''; }
   const cut = text.search(/S\s*c\s*o\s*p\s*e\s*o\s*f\s*S\s*e\s*r\s*v\s*i\s*c\s*e\s*s\s*\./);
   const body = (cut > 0 ? text.slice(0, cut) : text);
-  let options = parseTotals(body), scope = scopeFrom(body), info = {};
+  let options = parseTotals(body), scope = scopeFrom(body), info = {}, items = null;
+  try{ items = await CHInvoice.parseEstimate(new Uint8Array(await file.arrayBuffer())); if(!items.length) items = null; } catch(e){ items = null; }
   say('Uploading...');
   let up = {};
   try{ const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
     up = await api('upload', {name: c.name + ' estimate.pdf', b64}); }
   catch(e){ say('Upload failed: ' + e.message + '. The prices below still saved.'); }
   const fresh = cur() || c;
-  const patch = {est: Object.assign({}, fresh.est || {}, up.id ? {assetId: up.id, url: up.url, fileName: file.name} : {}, {uploadedAt: Date.now(), options: options.length ? options : ((fresh.est && fresh.est.options) || [{label:'Project total', total:0}]), scope: scope || (fresh.est && fresh.est.scope) || ''})};
+  const patch = {est: Object.assign({}, fresh.est || {}, up.id ? {assetId: up.id, url: up.url, fileName: file.name} : {}, items ? {items} : {}, {uploadedAt: Date.now(), options: options.length ? options : ((fresh.est && fresh.est.options) || [{label:'Project total', total:0}]), scope: scope || (fresh.est && fresh.est.scope) || ''})};
   await save(c.id, patch);
   if(up.id || !text) say(options.length ? 'Done. Check the prices and summary below.' : 'Saved. Type the prices in below.');
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],#inspCal,#jobCal,#inspWeb,#jobWeb');
+  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],[data-inv],[data-invdel],#inspCal,#jobCal,#inspWeb,#jobWeb');
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; q = ''; $('#q').value = ''; render(); window.scrollTo(0,0); return; }
   if(t.dataset.open){ openSheet('client', t.dataset.open); return; }
   const c = cur();
+  if(mode === 'invoice' && c && (t.dataset.inv || t.dataset.invdel != null)){ await CHInvoice.click(t, c); return; }
   if((t.id === 'inspWeb' || t.id === 'jobWeb') && c){ save(c.id, t.id === 'inspWeb' ? {insp: Object.assign({}, c.insp, {cal:true})} : {job: Object.assign({}, c.job, {cal:true})}); return; }
   if(t.id === 'inspCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {insp: Object.assign({}, c.insp, {cal:true})}); return; }
   if(t.id === 'jobCal' && c){ if(t.getAttribute('aria-disabled') === 'true'){ e.preventDefault(); return; } save(c.id, {job: Object.assign({}, c.job, {cal:true})}); return; }
@@ -394,6 +410,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if(!c) return;
+  if(a === 'invoice'){ mode = 'invoice'; renderSheet(); $('#sheet').scrollTop = 0; CHInvoice.open(c); return; }
   if(a === 'edit'){ c.editing = true; renderSheet(); return; }
   if(a === 'saveInfo'){ c.editing = false; await save(c.id, {name:$('#e_name').value.trim() || c.name, phone:$('#e_phone').value.trim(), email:$('#e_email').value.trim(), address:$('#e_addr').value.trim(), source:srcValue('e_src','e_srcOther')}); renderSheet(); return; }
   if(a === 'addOpt'){ await save(c.id, {est: Object.assign({}, c.est, {options:(c.est && c.est.options || []).concat([{label:'Option', total:0}])})}); return; }
@@ -414,6 +431,7 @@ document.addEventListener('change', async e => {
   const c = cur(), id = e.target.id;
   if(id === 'pdf' && e.target.files[0]){ handlePdf(e.target.files[0]); return; }
   if(id === 'n_src' || id === 'e_src'){ const w = $('#' + id + 'OtherWrap'); if(w) w.hidden = e.target.value !== 'Other'; return; }
+  if(mode === 'invoice' && c && id === 'd_on'){ CHInvoice.input(e, c); return; }
   if(!c || mode !== 'client') return;
   if(id === 'i_when' || id === 'i_by') await save(c.id, {insp: Object.assign({}, c.insp, {when:$('#i_when').value, by:$('#i_by').value, cal:false})});
   else if(id === 'j_date' || id === 'j_total' || id === 'j_days') await save(c.id, {job: Object.assign({}, c.job, {date:$('#j_date').value, total:num($('#j_total').value), days:parseInt($('#j_days').value, 10) || 1, cal:false})});
@@ -424,13 +442,14 @@ document.addEventListener('change', async e => {
     await save(c.id, {est: Object.assign({}, c.est, {options})});
   }
 });
+document.addEventListener('input', e => { const c = cur(); if(mode === 'invoice' && c) CHInvoice.input(e, c); });
 document.addEventListener('focusin', e => { if($('#sheet').contains(e.target) && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'file') renderSheet.lock = true; });
 document.addEventListener('focusout', () => { renderSheet.lock = false; });
 $('#q').addEventListener('input', e => { q = e.target.value; render(); });
 $('#newBtn').addEventListener('click', () => openSheet('new'));
 $('#gear').addEventListener('click', () => openSheet('settings'));
-$('#close').addEventListener('click', closeSheet);
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && mode) closeSheet(); });
+$('#close').addEventListener('click', () => { if(mode === 'invoice' && openId){ mode = 'client'; renderSheet(); $('#sheet').scrollTop = 0; } else closeSheet(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && mode) $('#close').click(); });
 
 async function load(){
   const j = await api('list');
@@ -444,6 +463,7 @@ async function refresh(){
   if(!pin || document.hidden || (mode && mode !== 'client') || renderSheet.lock) return;
   try{ await load(); } catch(e){ if(/pin/i.test(e.message)){ ls.set(PIN_KEY, ''); pin = ''; openSheet('login'); } else { online = false; render(); } }
 }
+CHInvoice.init({esc, save, api, toast, cur, today, rerender: () => { if(mode === 'invoice') renderSheet(); }});
 render();
 try{ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch(e){}
 if(!pin || !me) openSheet('login'); else refresh();
