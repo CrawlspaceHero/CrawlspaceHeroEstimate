@@ -1556,12 +1556,23 @@ function emailParts(){
     body: 'Hey' + (first ? ' ' + first : '') + ',\n\n' + emailTemplate().trim() + '\n'
   };
 }
-function openMailDraft(p){
+function mailQuery(p, toKey){
   const q = [];
+  if(p.to) q.push(toKey + '=' + encodeURIComponent(p.to));
   if(p.cc) q.push('cc=' + encodeURIComponent(p.cc));
   q.push('subject=' + encodeURIComponent(p.subject));
   q.push('body=' + encodeURIComponent(p.body));
-  location.href = 'mailto:' + encodeURIComponent(p.to).replace(/%40/g, '@') + '?' + q.join('&');
+  return q.join('&');
+}
+function openMailDraft(p){
+  if(PDF_IS_MOBILE){
+    location.href = 'ms-outlook://compose?' + mailQuery(p, 'to');
+  } else {
+    window.open('https://outlook.office.com/mail/deeplink/compose?' + mailQuery(p, 'to'), '_blank');
+  }
+}
+function openMailApp(p){
+  location.href = 'mailto:' + encodeURIComponent(p.to).replace(/%40/g, '@') + '?' + mailQuery({ cc: p.cc, subject: p.subject, body: p.body }, 'to');
 }
 
 // ---- Save the estimate PDF into the CRM (client sheet, step 2 Estimate) ----
@@ -1629,6 +1640,7 @@ async function shareEmailPdf(){
   const s2 = document.getElementById('emailStep2'); if(s2) s2.style.display = 'block';
 }
 function openEstimateEmail(){ openMailDraft(emailParts()); }
+function openEstimateMailApp(){ openMailApp(emailParts()); }
 async function emailEstimate(){
   const st = document.getElementById('emailStatus');
   const btn = document.getElementById('emailBtn');
@@ -1649,13 +1661,15 @@ async function emailEstimate(){
       st.innerHTML = '<div>' + esc(crmLine) + '</div>' +
         '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="shareEmailPdf()">1. Tap here, then Save to Files</button>' +
         '<div style="font-weight:600;margin-top:6px;color:var(--muted)">Saves the PDF on your phone so you can attach it.</div>' +
-        '<div id="emailStep2"><button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">2. Open the email</button>' +
-        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Tap the attach button in the email and pick the PDF from Recents.</div></div>';
+        '<div id="emailStep2"><button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">2. Open the email in Outlook</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Tap the paperclip in Outlook and pick the PDF from Files.</div>' +
+        '<div style="margin-top:6px"><a href="#" onclick="openEstimateMailApp();return false;" style="font-size:12px;color:var(--muted)">Use the iPhone Mail app instead</a></div></div>';
     } else {
       pdfDownload(blob, name);
-      openMailDraft(p);
       st.className = 'tracker-status ' + (crm.ok ? 'ok' : 'err');
-      st.textContent = crmLine + ' Email opened with To, CC, subject and message filled in. The PDF also saved to your Downloads: drag it into the email to attach it.';
+      st.innerHTML = '<div>' + esc(crmLine) + ' The PDF saved to your Downloads.</div>' +
+        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">Open the email in Outlook</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Drag the PDF from Downloads into the email to attach it.</div>';
     }
   } catch(e){
     st.className = 'tracker-status err'; st.textContent = 'Problem: ' + (e && e.message ? e.message : e);
