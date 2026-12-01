@@ -1524,7 +1524,7 @@ async function savePdf(){
 }
 
 // ---- Email the estimate: PDF attached + the standard message ----
-const EMAIL_TPL_DEFAULT = "It was nice meeting you earlier, and thanks for taking the time to go over your concerns about the crawlspace. Your encapsulation estimate is attached with some different scope of work options. I knocked down the pricing on a couple items and brought the floor jacks down to half price. I've left the gutter downspout extensions out of the total now as an additional add-on that we can add later if needed once we know what's the current situation with the existing ones.\n\nWe do not require a security deposit. If you'd like to move forward, simply reply to this email with the scope of work you'd like to proceed with and your acceptance of the proposal, or you can sign and return the attached PDF. With the holidays coming up, we are booking into January.\n\nHere are some links to our online pages to check out our work or give us a follow on Instagram.\nWebsite: www.nhitn.com\nFacebook: https://www.facebook.com/share/18SdgPjSyc/?mibextid=wwXIfr\nGoogle business page (with reviews): https://share.google/KUlPeBu7x4V3jJDcD\nInstagram: https://www.instagram.com/crawlspace_hero?igsh=d2UwZW5zODM5ZzNh\n\nPlease feel free to reach out if you have any questions or need adjustments, I'm happy to walk through any options with you. I look forward to hearing from you!";
+const EMAIL_TPL_DEFAULT = "It was nice meeting you earlier, and thanks for taking the time to go over your concerns about the crawlspace. Your encapsulation estimate is attached with some different scope of work options.\n\nWe do not require a security deposit. If you'd like to move forward, simply reply to this email with the scope of work you'd like to proceed with and your acceptance of the proposal, or you can sign and return the attached PDF. With the holidays coming up, we are booking into January.\n\nHere are some links to our online pages to check out our work or give us a follow on Instagram.\nWebsite: www.nhitn.com\nFacebook: https://www.facebook.com/share/18SdgPjSyc/?mibextid=wwXIfr\nGoogle business page (with reviews): https://share.google/KUlPeBu7x4V3jJDcD\nInstagram: https://www.instagram.com/crawlspace_hero?igsh=d2UwZW5zODM5ZzNh\n\nPlease feel free to reach out if you have any questions or need adjustments, I'm happy to walk through any options with you. I look forward to hearing from you!";
 const EMAIL_TPL_KEY = 'ch_emailTemplate';
 function emailTemplate(){
   const box = document.getElementById('emailTpl');
@@ -1536,6 +1536,7 @@ function initEmailTemplate(){
   if(!box) return;
   let t = EMAIL_TPL_DEFAULT;
   try { t = localStorage.getItem(EMAIL_TPL_KEY) || EMAIL_TPL_DEFAULT; } catch(e){}
+  t = t.replace(/ ?I knocked down the pricing[\s\S]*?situation with the existing ones\./, '');
   box.value = t;
   box.addEventListener('input', function(){ try { localStorage.setItem(EMAIL_TPL_KEY, box.value); } catch(e){} });
 }
