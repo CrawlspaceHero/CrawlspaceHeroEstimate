@@ -1702,6 +1702,18 @@ async function emailEstimate(){
 }
 document.addEventListener('DOMContentLoaded', initEmailTemplate);
 if(document.readyState !== 'loading') initEmailTemplate();
+(function(){
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code'), state = q.get('state'), err = q.get('error_description') || q.get('error');
+  if(!code && !err) return;
+  history.replaceState(null, '', location.pathname);
+  function show(msg, ok){ const st = document.getElementById('emailStatus'); if(st){ st.className = 'tracker-status ' + (ok ? 'ok' : 'err'); st.textContent = msg; try { st.scrollIntoView({ block: 'center' }); } catch(e){} } }
+  if(err){ show('Microsoft did not connect: ' + err, false); return; }
+  show('Connecting Outlook…', true);
+  crmCall('mscallback', { code: code, state: state })
+    .then(function(r){ show('Outlook connected for ' + r.who + ' ✓ Now tap Save to CRM + Email Estimate and the draft will land in your Outlook Drafts.', true); })
+    .catch(function(e){ show('Outlook did not connect: ' + (e && e.message ? e.message : e), false); });
+})();
 
 // ---- Inspection photos (kept in memory only, printed with the estimate) ----
 const inspectionPhotos = [];
