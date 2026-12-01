@@ -97,7 +97,7 @@ function sums(d){
 function view(c){
   const d = draft, s = sums(d), j = c.job || {};
   const loading = d.loading ? '<div class="note">Reading the line items from the estimate...</div>' : '';
-  let h = loading + `<div class="box"><h3>Invoice details</h3><div class="row"><div><label for="v_no">Invoice # (optional)</label><input id="v_no" data-v="no" value="${H.esc(d.no)}" inputmode="numeric"></div><div><label for="v_date">Date</label><input id="v_date" data-v="date" type="date" value="${H.esc(d.date)}"></div></div>
+  let h = loading + `<div class="box"><h3>Invoice details</h3><label for="v_date">Date</label><input id="v_date" data-v="date" type="date" value="${H.esc(d.date)}">
     <label for="v_bn">Bill to</label><input id="v_bn" data-v="billName" value="${H.esc(d.billName)}"><input data-v="billAddr" value="${H.esc(d.billAddr)}" aria-label="Address" placeholder="Address"><input data-v="billPhone" value="${H.esc(d.billPhone)}" aria-label="Phone" placeholder="Phone"><input data-v="billEmail" type="email" value="${H.esc(d.billEmail)}" aria-label="Email" placeholder="Email"></div>`;
   h += `<div class="box"><h3>Services</h3>${d.items.length ? '' : '<p class="muted">No services. Add one below.</p>'}${d.items.map((it, i) => `<div class="invi"><div class="invh"><input data-it="${i}" data-f="name" value="${H.esc(it.name)}" aria-label="Service name"><button class="invx" data-invdel="${i}" aria-label="Remove ${H.esc(it.name)}">Remove</button></div>
       <textarea data-it="${i}" data-f="desc" aria-label="Description">${H.esc(it.desc)}</textarea>
@@ -159,7 +159,7 @@ function build(d, top){
   [['ENCAPSULATION',70,217],['HUMIDITY CONTROL',259,418],['DRAINAGE',460,547],['REPAIR',583,640]].forEach(([wd, a, b]) => { const cs = ((b - a) * ls - doc.getTextWidth(wd)) / (wd.length - 1); doc.text(wd, lx(a), ly(111.4), {charSpace: cs}); });
   doc.setFillColor(...Y); [239.5, 440, 567].forEach(cx => doc.circle(lx(cx), ly(107), 3.6 * ls, 'F'));
   font('normal', 10, [119,119,119]); doc.text(CO.name + ' ' + CO.phone, L, 95); doc.text(CO.addr, L, 110);
-  font('bold', 24); doc.text('INVOICE ', L, 147); const w = doc.getTextWidth('INVOICE '); font('bold', 24, [170,170,170]); doc.text('#' + (String(d.no).trim() || '____'), L + w, 147);
+  font('bold', 24); doc.text('INVOICE', L, 147);
   doc.setDrawColor(...Y); doc.setLineWidth(3); doc.line(L, 158.6, R, 158.6);
   font('normal', 10, [119,119,119]); doc.text('DATE: ' + longDate(d.date), L, 175);
   font('bold', 10.5, [184,134,11]); doc.text('BILL TO', L, 198);
