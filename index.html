@@ -737,7 +737,7 @@ function render(){
     <tr class="${it.isTier ? 'selected-row':''}">
       <td style="width:25%"><b>${it.name}</b>${it.isTier ? ' <span class="tier-tag">ENCAPSULATION OPTION</span>' : ''}</td>
       <td style="width:52%">${it.desc}</td>
-      <td class="qty">${it.qty}</td>
+      <td class="qty">1</td>
       <td class="num">${it.isFree ? '$0.00' : money(it.total)}</td>
     </tr>`).join('');
 
@@ -745,7 +745,7 @@ function render(){
     <tr>
       <td style="width:25%"><b>${it.name}</b></td>
       <td style="width:52%">${it.desc}</td>
-      <td class="qty">${it.qty}</td>
+      <td class="qty">1</td>
       <td class="num">${it.isFree ? '$0.00' : money(it.total)}</td>
     </tr>`).join('');
 
@@ -929,7 +929,7 @@ function buildCustomerQuoteHtml(data){
       </td>
       <td class="td-name" style="width:24%"><b>${escTemplate(t.label)}</b>${multiTier?' <span class="tier-tag">OPTION '+(i+1)+'</span>':''}</td>
       <td class="td-desc" style="width:46%">${escTemplate(t.desc)}${t.warranty ? ' ' + escTemplate(t.warranty) : ''}</td>
-      <td class="qty" data-label="Qty">${sqft.toLocaleString()}</td>
+      <td class="qty" data-label="Qty">1</td>
       <td class="num" data-label="Total">$${(sqft*t.rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
@@ -951,7 +951,7 @@ function buildCustomerQuoteHtml(data){
       </td>
       <td class="td-name" style="width:24%"><b>${escTemplate(o.name)}</b></td>
       <td class="td-desc" style="width:46%">${escTemplate(o.desc)}</td>
-      <td class="qty" data-label="Qty">${o.qty.toLocaleString()}</td>
+      <td class="qty" data-label="Qty">1</td>
       <td class="num" data-label="Total">${isFree ? '$0.00' : '$'+lineTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
@@ -970,7 +970,7 @@ function buildCustomerQuoteHtml(data){
       </td>
       <td class="td-name" style="width:24%"><b>${escTemplate(o.name)}</b></td>
       <td class="td-desc" style="width:46%">${escTemplate(o.desc)}</td>
-      <td class="qty" data-label="Qty">${o.qty.toLocaleString()}</td>
+      <td class="qty" data-label="Qty">1</td>
       <td class="num" data-label="Total">${isFree ? '$0.00' : '$'+lineTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
