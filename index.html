@@ -148,6 +148,8 @@
   .desc-toggle[open] summary::before{content:'▾ ';}
   .desc-toggle summary:hover{color:var(--ink);}
   .desc-toggle textarea{margin-top:6px;}
+  .choice-row{display:flex;flex-wrap:wrap;gap:8px 14px;margin:6px 0 2px;font-size:13px;}
+  .choice-row select{width:auto;min-width:0;padding:4px 6px;margin-left:4px;}
   .opt-item-head{
     display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;
   }
@@ -469,8 +471,8 @@ const optionalItems = [
     desc:'The Aprilaire E100 is a professional-grade, high-efficiency whole-house dehumidifier capable of removing up to 100 pints of moisture per day. It is designed to cover large spaces up to 5,500 square feet, making it ideal for large homes, basements, or crawlspaces.'},
   {id:'elec', name:'Electrical Subcontractor', price:600, checked:false,
     desc:'Crawlspace Hero coordinates a licensed electrician to install a dedicated outlet in the crawlspace for the dehumidifier and/or sump pump. Everything is done properly and to code. Requires access to the home\'s breaker box.'},
-  {id:'thermwall', name:'Thermal Wall Insulation — R-22', price:28, checked:false, qtyEditable:true, qtyDefault:150,
-    desc:'Mold-resistant thermal wall insulation (R-22) applied to the inside — the clean side — of the encapsulation. Because it installs on the inside of the encapsulation, it can easily be added as a Phase 2 at a later date. This product is significantly superior to open- and closed-cell spray foam: it is not combustible, there is no dangerous off-gassing, it is mold resistant, and it delivers high insulation value at an affordable price. It can also be removed and reattached if block or foundation work ever becomes necessary, unlike spray foam.'},
+  {id:'thermwall', name:'Thermal Wall Insulation — R-12', price:28, checked:false, qtyEditable:true, qtyDefault:150,
+    desc:'Mold-resistant thermal wall insulation (R-12) applied to the inside — the clean side — of the encapsulation. Because it installs on the inside of the encapsulation, it can easily be added as a Phase 2 at a later date. This product is significantly superior to open- and closed-cell spray foam: it is not combustible, there is no dangerous off-gassing, it is mold resistant, and it delivers high insulation value at an affordable price. It can also be removed and reattached if block or foundation work ever becomes necessary, unlike spray foam.'},
   {id:'mold', name:'Mold Remediation — Full Scope', price:1400, checked:false,
     desc:'Application of an EPA-approved fungicide via airless sprayer to clean and treat all joists and subfloor surfaces, eliminating visible microbial growth. Some staining may remain post-treatment.'},
   {id:'moldspot', name:'Spot Mold Remediation', price:800, checked:false,
@@ -505,9 +507,35 @@ const optionalItems = [
     desc:'Installation of 6 Mil black vapor barrier across the crawlspace floor for a small aesthetic uplift and some moisture control. Please note: this is laid on the ground and secured with staples only. It does not run up the walls or around the columns, and the seams are not taped.'},
   {id:'jackpost', name:'Floor Support Jack Posts', price:350, checked:false, qtyEditable:true, qtyDefault:1,
     desc:'Adjustable steel support jack posts installed beneath sagging or undersized floor joists/beams to stabilize and help level the structure above the crawlspace. Priced per post installed.'},
+  {id:'radonslab', name:'Radon Mitigation System (Slab Foundation)', price:0, checked:false,
+    choices:[{key:'route', label:'Fan', opts:['Exterior of home','In the attic']}, {key:'pipe', label:'Pipe', opts:['3"','4"']}, {key:'duct', label:'Ducting', opts:['metal','vinyl']}],
+    tpl:c => (c.route === 'In the attic'
+      ? 'CH will core drill a hole through the slab and install a ' + c.pipe + ' PVC pipe. CH will route the piping through the attic, with the radon fan installed in the attic and radon gas exhausted through the roof.'
+      : 'CH will core drill a hole through the slab and install a ' + c.pipe + ' PVC pipe that connects to a radon mitigation fan on the exterior of the home. The fan and piping will be run through ' + c.duct + ' downspout style ducting to blend into the house and safely exhaust radon gas to the atmosphere.')
+      + ' CH cannot guarantee the presence of a gravel layer beneath the slab. Sub-slab conditions are unknown until the slab is drilled, and system performance may vary depending on the soil and aggregate below. Additional suction points may be required at an added cost.'},
+  {id:'radoncrawl', name:'Radon Mitigation System (Crawlspace)', price:0, checked:false,
+    choices:[{key:'duct', label:'Ducting', opts:['metal','vinyl']}],
+    tpl:c => 'CH will run 100LF of corrugated perforated pipe through the crawlspace and connect it to a radon mitigation fan on the exterior of the home. The fan and piping will be run through ' + c.duct + ' downspout style ducting to blend into the house and safely exhaust radon gas to the atmosphere.'},
+  {id:'radonfan', name:'Radon Mitigation Fan Replacement', price:0, checked:false,
+    desc:'CH will remove the existing radon fan and install a new radon mitigation fan in its place.'},
+  {id:'radontest', name:'Radon Test', price:0, checked:false,
+    desc:'CH will place a professional radon monitor in the lowest livable level of the home and run a 48-hour test following EPA testing protocols.'},
   {id:'custom1', name:'', price:0, checked:false, custom:true, qtyEditable:true, qtyDefault:1, desc:''},
   {id:'custom2', name:'', price:0, checked:false, custom:true, qtyEditable:true, qtyDefault:1, desc:''},
+  {id:'custom3', name:'', price:0, checked:false, custom:true, qtyEditable:true, qtyDefault:1, desc:''},
+  {id:'custom4', name:'', price:0, checked:false, custom:true, qtyEditable:true, qtyDefault:1, desc:''},
+  {id:'custom5', name:'', price:0, checked:false, custom:true, qtyEditable:true, qtyDefault:1, desc:''},
 ];
+// Items with choices (pipe size, ducting, fan location) build their description from the picks.
+const choiceDefaults = o => Object.fromEntries((o.choices || []).map(ch => [ch.key, ch.opts[0]]));
+optionalItems.forEach(o => { if(o.tpl) o.desc = o.tpl(choiceDefaults(o)); });
+function applyChoices(id){
+  const o = optionalItems.find(x => x.id === id); if(!o || !o.tpl) return;
+  const picks = Object.fromEntries(o.choices.map(ch => [ch.key, document.getElementById('ch_' + id + '_' + ch.key).value]));
+  o.choices.forEach(ch => { const w = document.getElementById('chw_' + id + '_' + ch.key); if(w && ch.key === 'duct' && o.id === 'radonslab') w.style.display = picks.route === 'In the attic' ? 'none' : ''; });
+  document.getElementById('descopt_' + id).value = o.tpl(picks);
+  render();
+}
 
 
 function onTierChange(el){
@@ -569,6 +597,7 @@ optionalItems.forEach(item=>{
       ${qtyField}
       <input type="number" class="price-input" id="price_${item.id}" value="${item.price}" step="1" onchange="render()" title="${item.qtyEditable?'Unit price':'Price'}">
     </div>
+    ${item.choices ? `<div class="choice-row">${item.choices.map(ch => `<label id="chw_${item.id}_${ch.key}">${ch.label} <select id="ch_${item.id}_${ch.key}" onchange="applyChoices('${item.id}')">${ch.opts.map(op => `<option>${op}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
     <label class="addon-label"><input type="checkbox" id="addon_${item.id}" onchange="onAddonChange('${item.id}')"> Show as additionally recommended add-on (below total)</label>
     <details class="desc-toggle" ${item.custom?'open':''}>
       <summary>Description</summary>
@@ -637,6 +666,7 @@ function buildData(){
     clientName: document.getElementById('clientName').value,
     propAddress: document.getElementById('propAddress').value,
     clientPhone: document.getElementById('clientPhone').value,
+    clientEmail: document.getElementById('clientEmail').value,
     estNum: document.getElementById('estNum').value,
     sentDate: document.getElementById('sentDate').value,
     sqft, items, addons, optTotal, selectedTiers
@@ -704,7 +734,6 @@ function render(){
       <td style="width:22%"><b>${it.name}</b>${it.isTier ? ' <span class="tier-tag">ENCAPSULATION OPTION</span>' : ''}</td>
       <td style="width:42%">${it.desc}</td>
       <td class="qty">${it.qty}</td>
-      <td class="num">${it.unit}</td>
       <td class="num">${it.isFree ? '$0.00' : money(it.total)}</td>
     </tr>`).join('');
 
@@ -713,7 +742,6 @@ function render(){
       <td style="width:22%"><b>${it.name}</b></td>
       <td style="width:42%">${it.desc}</td>
       <td class="qty">${it.qty}</td>
-      <td class="num">${it.unit}</td>
       <td class="num">${it.isFree ? '$0.00' : money(it.total)}</td>
     </tr>`).join('');
 
@@ -721,7 +749,7 @@ function render(){
     <div class="doc-section"><h2>Additionally Recommended Add-Ons</h2>
     <p style="font-size:11.5px;">The following are additionally recommended, not included in the total above. Let us know if you'd like any of them added to your project.</p>
     <table class="doc-table">
-      <thead><tr><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Unit Price</th><th>Total</th></tr></thead>
+      <thead><tr><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Total</th></tr></thead>
       <tbody>${addonRows}</tbody>
     </table></div>` : '';
 
@@ -757,13 +785,13 @@ function render(){
       <b>Recipient</b>
       ${esc(d.clientName,'Client Name')}<br>
       ${esc(d.propAddress,'Property Address')}<br>
-      ${esc(d.clientPhone,'Phone')}
+      ${esc(d.clientPhone,'Phone')}${d.clientEmail && d.clientEmail.trim() ? '<br>' + d.clientEmail.trim() : ''}
     </div>
 
     <p class="doc-intro">In response to your request for a proposal, Crawlspace Hero ("CH") is pleased to submit the following estimate, based on a crawlspace of ${d.sqft.toLocaleString()} sq. ft. Pricing is subject to confirmation once a CH technician has inspected the site.</p>
 
     <table class="doc-table">
-      <thead><tr><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Unit Price</th><th>Total</th></tr></thead>
+      <thead><tr><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Total</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
 
@@ -789,6 +817,9 @@ function render(){
     </div>
   `;
   document.getElementById('sheet').innerHTML = html;
+  // Browsers use the page title as the file name when saving as PDF.
+  const nm = (d.clientName || '').trim();
+  document.title = nm ? nm + ' - Crawlspace Hero Estimate' : 'Crawlspace Hero Estimate';
 }
 
 function escTemplate(str){
@@ -843,6 +874,7 @@ function gatherQuoteData(){
     clientName: document.getElementById('clientName').value,
     propAddress: document.getElementById('propAddress').value,
     clientPhone: document.getElementById('clientPhone').value,
+    clientEmail: document.getElementById('clientEmail').value,
     estNum: document.getElementById('estNum').value,
     sentDate: document.getElementById('sentDate').value
   };
@@ -894,7 +926,6 @@ function buildCustomerQuoteHtml(data){
       <td class="td-name" style="width:22%"><b>${escTemplate(t.label)}</b>${multiTier?' <span class="tier-tag">OPTION '+(i+1)+'</span>':''}</td>
       <td class="td-desc" style="width:42%">${escTemplate(t.desc)}${t.warranty ? ' ' + escTemplate(t.warranty) : ''}</td>
       <td class="qty" data-label="Qty">${sqft.toLocaleString()}</td>
-      <td class="num" data-label="Unit Price">$${t.rate.toFixed(2)}/sqft</td>
       <td class="num" data-label="Total">$${(sqft*t.rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
@@ -917,7 +948,6 @@ function buildCustomerQuoteHtml(data){
       <td class="td-name" style="width:22%"><b>${escTemplate(o.name)}</b></td>
       <td class="td-desc" style="width:42%">${escTemplate(o.desc)}</td>
       <td class="qty" data-label="Qty">${o.qty.toLocaleString()}</td>
-      <td class="num" data-label="Unit Price">${isFree ? 'FREE' : '$'+o.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td class="num" data-label="Total">${isFree ? '$0.00' : '$'+lineTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
@@ -937,7 +967,6 @@ function buildCustomerQuoteHtml(data){
       <td class="td-name" style="width:22%"><b>${escTemplate(o.name)}</b></td>
       <td class="td-desc" style="width:42%">${escTemplate(o.desc)}</td>
       <td class="qty" data-label="Qty">${o.qty.toLocaleString()}</td>
-      <td class="num" data-label="Unit Price">${isFree ? 'FREE' : '$'+o.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td class="num" data-label="Total">${isFree ? '$0.00' : '$'+lineTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
   }).join('');
@@ -946,7 +975,7 @@ function buildCustomerQuoteHtml(data){
     <div class="doc-section"><h2>Additionally Recommended Add-Ons</h2>
     <p style="font-size:12.5px;">These are additionally recommended, not included in the total above. Switch any to "Include" and your revised total will appear below.</p>
     <table class="doc-table">
-      <thead><tr><th></th><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Unit Price</th><th>Total</th></tr></thead>
+      <thead><tr><th></th><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Total</th></tr></thead>
       <tbody>${addonRowsHTML}</tbody>
     </table>
     <p class="doc-total" id="addonTotalLine" style="display:none;">Total with Add-Ons: <span id="addonTotalDisplay">$0.00</span></p>
@@ -955,6 +984,7 @@ function buildCustomerQuoteHtml(data){
   const clientName = data.clientName;
   const propAddress = data.propAddress;
   const clientPhone = data.clientPhone;
+  const clientEmail = data.clientEmail || '';
   const estNum = data.estNum;
   const sentDate = data.sentDate;
   const sentDateDisplay = sentDate ? new Date(sentDate+'T00:00:00').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}) : '';
@@ -964,7 +994,7 @@ function buildCustomerQuoteHtml(data){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Estimate ${escTemplate(estNum || '')} — Crawlspace Hero</title>
+<title>${escTemplate((clientName || '').trim() ? clientName.trim() + ' - Crawlspace Hero Estimate' : 'Crawlspace Hero Estimate')}</title>
 <style>
   :root{
     --ink:#111111; --black:#0B0B0C; --yellow:#FFC629; --yellow-deep:#A67C00;
@@ -1100,7 +1130,7 @@ function buildCustomerQuoteHtml(data){
       <b>Recipient</b>
       ${escTemplate(clientName || 'Client Name')}<br>
       ${escTemplate(propAddress || 'Property Address')}<br>
-      ${escTemplate(clientPhone || 'Phone')}
+      ${escTemplate(clientPhone || 'Phone')}${clientEmail.trim() ? '<br>' + escTemplate(clientEmail.trim()) : ''}
     </div>
 
     <p class="doc-intro">In response to your request for a proposal, Crawlspace Hero ("CH") is pleased to submit the following estimate, based on a crawlspace of ${sqft.toLocaleString()} sq. ft. Pricing is subject to confirmation once a CH technician has inspected the site.</p>
@@ -1110,7 +1140,7 @@ function buildCustomerQuoteHtml(data){
     ${tierChoiceNote}
 
     <table class="doc-table">
-      <thead><tr><th></th><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Unit Price</th><th>Total</th></tr></thead>
+      <thead><tr><th></th><th>Product/Service</th><th>Description</th><th>Qty.</th><th>Total</th></tr></thead>
       <tbody>${tierRowsHTML}${itemRowsHTML}</tbody>
     </table>
 
