@@ -171,6 +171,8 @@ function outlook({subject, start, end, allday, location, body, invite}){
 // On a phone, open the Outlook app itself (ms-outlook:// link); on a computer, Outlook on the web.
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 function outlookApp({subject, start, end, allday, location, body, invite}){
+  // The Outlook phone app counts the end day of an all day event as a full day, so end on the last job day.
+  if(allday && end) end = addDays(end.slice(0, 10), -1) + end.slice(10);
   const p = {title:subject, start, end, location:location || '', description:body || '', attendees:(invite || []).join(',')};
   if(allday) p.allday = 'true';
   return 'ms-outlook://events/new?' + Object.entries(p).filter(([k,v]) => v).map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
