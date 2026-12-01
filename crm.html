@@ -188,8 +188,10 @@ function jobEvent(c){
   const body = [(c.est && c.est.scope) || '', c.job.option ? 'Option: ' + c.job.option : '', c.phone && 'Phone: ' + c.phone].filter(Boolean).join('\n');
   return {subject:c.name + ' ' + money(c.job.total), start:ymd(d) + 'T12:00:00', end:ymd(n) + 'T12:00:00', allday:true, location:c.address, body, invite:others(me)};
 }
-const inspLink = (c, web) => PHONE && !web ? outlookApp(inspEvent(c)) : outlook(inspEvent(c));
-const jobLink = (c, web) => PHONE && !web ? outlookApp(jobEvent(c)) : outlook(jobEvent(c));
+// Always use the Outlook calendar web link: it gets the time, the 1 hour inspection and all day jobs right.
+// The phone app link (outlookApp) shifted times and added a day, so it is no longer used.
+const inspLink = (c, web) => outlook(inspEvent(c));
+const jobLink = (c, web) => outlook(jobEvent(c));
 const webLink = (id, href, show) => PHONE ? `<a class="link" id="${id}" href="${show ? esc(href) : '#'}" target="_blank" rel="noopener"${show ? '' : ' hidden'}>Outlook app not working? Open in browser instead</a>` : '';
 
 function nextLine(c){
@@ -273,7 +275,7 @@ function renderSheet(){
     `${c.address ? `<div><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(c.address)}</a></div>` : ''}${c.phone ? `<div><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a></div>` : ''}${c.email ? `<div>${esc(c.email)}</div>` : ''}${c.source ? `<div class="muted">Lead source: ${esc(c.source)}</div>` : ''}<button class="link" data-act="edit">Edit details</button>`}</div>`;
   h += `<div class="box"><h3><i>1</i>Inspection${insp.cal ? '<span class="st okt">On calendar</span>' : ''}</h3>
     <div class="row"><div>${field('i_when','Date and time',insp.when || '','datetime-local')}</div><div><label for="i_by">Who's going</label>${whoSelect('i_by',insp.by || '')}</div></div>
-    <a class="btn dark" id="inspCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${insp.when ? esc(inspLink(c)) : '#'}" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a>${webLink('inspWeb', insp.when ? inspLink(c, true) : '', !!insp.when)}</div>`;
+    <a class="btn dark" id="inspCal" target="_blank" rel="noopener" href="${insp.when ? esc(inspLink(c)) : '#'}" aria-disabled="${!insp.when}">${insp.cal ? 'Send to Outlook again' : 'Add inspection to Outlook'}</a>${webLink('inspWeb', insp.when ? inspLink(c, true) : '', !!insp.when)}</div>`;
   h += `<div class="box"><h3><i>2</i>Estimate</h3>${est.assetId && /^https:\/\//.test(est.url || '') ? `<div><a class="info" href="${esc(est.url)}" target="_blank" rel="noopener"><b>${esc(est.fileName || 'Estimate PDF')}</b></a></div>` : ''}
     <label for="pdf">${est.assetId ? 'Replace estimate PDF' : 'Upload the estimate PDF'}</label><input id="pdf" type="file" accept="application/pdf,.pdf">
     <div id="readSt" class="muted"></div>
@@ -288,7 +290,7 @@ function renderSheet(){
       <div class="row"><div>${field('j_total','Price',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('j_date','First day',j.date || '','date')}</div></div>
       <label for="j_days">Job length</label><select id="j_days">${[1,2,3,4,5,6,7].map(n => `<option value="${n}"${n === jobDays(c) ? ' selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}</select>
       ${j.date && jobDays(c) > 1 ? `<p class="muted">On the calendar ${esc(fmtDay(j.date))} through ${esc(fmtDay(lastDay(c)))}.</p>` : ''}
-      <a class="btn dark" id="jobCal"${PHONE ? '' : ' target="_blank" rel="noopener"'} href="${j.date && j.total ? esc(jobLink(c)) : '#'}" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>${webLink('jobWeb', j.date && j.total ? jobLink(c, true) : '', !!(j.date && j.total))}
+      <a class="btn dark" id="jobCal" target="_blank" rel="noopener" href="${j.date && j.total ? esc(jobLink(c)) : '#'}" aria-disabled="${!(j.date && j.total)}">${j.cal ? 'Send job to Outlook again' : 'Add job to Outlook'}</a>${webLink('jobWeb', j.date && j.total ? jobLink(c, true) : '', !!(j.date && j.total))}
       ${j.cal ? '<p class="okt">On the calendar</p>' : ''}<button class="link" data-act="reopen">Undo closed</button>`;
   }
   h += `</div>`;
