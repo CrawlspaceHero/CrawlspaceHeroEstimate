@@ -32,13 +32,14 @@ async function parseEstimate(data){
     for(const r of rows){
       const flat = r.f.map(f => f.s).join('').replace(/\s+/g, '');
       if(/\d{1,2}\/\d{1,2}\/\d{2,4},?\d{1,2}:\d{2}|^\d+\/\d+$/.test(flat)) continue; // browser print header or footer
+      if(cols && /^Product\/ServiceDescription/i.test(flat)) continue; // table header repeated on the next page
       if(!cols){
         if(/Product\/ServiceDescription/i.test(flat)){
           let acc = '', xs = [];
           r.f.forEach(f => { const s = f.s.replace(/\s+/g, ''); for(let i = 0; i < s.length; i++){ acc += s[i]; xs.push(f.x + f.w * i / Math.max(1, s.length)); } });
           const at = w => { const i = acc.indexOf(w); return i >= 0 ? xs[i] : null; };
           const st = {desc:at('Description'), qty:at('Qty'), unit:at('UnitPrice'), total:at('Total')};
-          if(Object.values(st).every(v => v != null)) cols = st;
+          if(st.desc != null && st.qty != null && st.total != null){ if(st.unit == null) st.unit = st.total - 0.01; cols = st; } // newer estimates have no Unit Price column
         }
         continue;
       }
@@ -52,8 +53,12 @@ async function parseEstimate(data){
   }
   return raw.map(i => {
     const tier = /ENCAPSULATION OPTION/i.test(i.name);
-    const name = i.name.replace(/ENCAPSULATION OPTION/i, '').replace(/[\uE000-\uF8FF\u2013\u2014]/g, '|').split(/\s*\|\s*|\s{2,}/).map(s => s.trim()).filter(Boolean);
-    return {name:name[0] || '', full:name.join(' — '), desc:i.desc.replace(/\s+/g, ' ').trim(), qty:num(i.qty), unit:num(i.unit), sqft:/sq/i.test(i.unit), total:num(i.total), tier};
+    // Some PDF fonts store punctuation as private symbols: a lone one between spaces is the dash before a
+    // sub-title, one opening a word that later closes with ) is a bracket, anything else is a hyphen.
+    const clean = i.name.replace(/ENCAPSULATION OPTION/i, '').replace(/\s[\u2013\u2014\uE000-\uF8FF]\s/g, ' | ').replace(/[\uE000-\uF8FF](?=[^\s)]*\s*[^)]*\))/g, '(').replace(/[\uE000-\uF8FF]/g, '-');
+    const name = clean.split(/\s*\|\s*|\s{2,}/).map(s => s.trim()).filter(Boolean);
+    if(name[1] && /^R-?\d+$/i.test(name[1])) name[0] += ' (' + name[1] + ')';
+    return {name:name[0] || '', full:name.join(' — '), desc:i.desc.replace(/\s+/g, ' ').trim(), qty:num(i.qty), unit:num(i.unit) != null ? num(i.unit) : (num(i.qty) ? num(i.total) / num(i.qty) : num(i.total)), sqft:/sq/i.test(i.unit) || tier, total:num(i.total), tier};
   }).filter(i => i.name && i.total != null);
 }
 
