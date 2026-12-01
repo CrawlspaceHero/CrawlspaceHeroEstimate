@@ -442,19 +442,15 @@
     </div>
     <div class="btns">
       <a href="#sheet" class="jump-to-preview">↓ View Full Proposal Preview</a>
-      <button class="btn-primary" onclick="downloadWord(); logEstimate('Word document')">Download as Word Document</button>
-      <button class="btn-secondary" onclick="generateCustomerLink(); logEstimate('Customer link')">Get Customer Link (Interactive)</button>
-      <button class="btn-secondary" onclick="downloadCustomerQuote(); logEstimate('Interactive file')">Download Interactive File</button>
-      <button class="btn-primary" id="emailBtn" onclick="emailEstimate(); logEstimate('Email')">Email Estimate (PDF attached)</button>
+      <button class="btn-primary" id="pdfBtn" onclick="savePdf(); logEstimate('PDF')">Save PDF to My Phone</button>
+      <div id="pdfStatus" class="tracker-status" aria-live="polite"></div>
+      <button class="btn-primary" id="emailBtn" onclick="emailEstimate(); logEstimate('Email')">Save to CRM + Email Estimate</button>
       <div id="emailStatus" class="tracker-status" aria-live="polite"></div>
       <details class="email-tpl-box"><summary>Edit the email message</summary>
         <div class="email-tpl-note">Starts with "Hey" and the client's first name automatically. Your changes are saved on this device.</div>
         <textarea id="emailTpl" rows="12"></textarea>
         <button type="button" class="btn-secondary" onclick="resetEmailTemplate()">Reset to the standard message</button>
       </details>
-      <button class="btn-primary" id="pdfBtn" onclick="savePdf(); logEstimate('PDF')">Save as PDF</button>
-      <div id="pdfStatus" class="tracker-status" aria-live="polite"></div>
-      <button class="btn-secondary" onclick="logEstimate('Print / PDF'); window.print()">Print</button>
       <div id="trackerStatus" class="tracker-status" aria-live="polite"></div>
     </div>
   </div>
@@ -1517,7 +1513,7 @@ async function savePdf(){
     const blob = await buildPdfBlob();
     if(PDF_IS_MOBILE){
       st.className = 'tracker-status ok';
-      st.innerHTML = 'PDF ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="pdfShareOrSave(window.__pdfReady.blob, window.__pdfReady.name)">Tap here to save or send it</button>';
+      st.innerHTML = 'PDF ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="pdfShareOrSave(window.__pdfReady.blob, window.__pdfReady.name)">Tap here, then pick Save to Files</button><div style=\"font-weight:600;margin-top:6px\">Scroll down in the menu that pops up and tap Save to Files, then Save. It will be in your Files app.</div>';
     } else {
       pdfDownload(blob, name);
       st.className = 'tracker-status ok'; st.textContent = 'PDF saved to your Downloads ✓ (' + name + ')';
@@ -1548,56 +1544,121 @@ function resetEmailTemplate(){
   box.value = EMAIL_TPL_DEFAULT;
   try { localStorage.removeItem(EMAIL_TPL_KEY); } catch(e){}
 }
+const CC_FOR = { Kevin: 'Edmonds@nhitn.com', William: 'Mulcaire@nhitn.com' };
 function emailParts(){
   const full = (document.getElementById('clientName').value || '').trim();
   const first = full.split(/\s+/)[0] || '';
+  const by = (document.getElementById('preparedBy') || {}).value || '';
   return {
     to: (document.getElementById('clientEmail').value || '').trim(),
-    subject: 'Your Crawlspace Hero Estimate',
+    cc: CC_FOR[by] || '',
+    subject: 'Crawlspace Hero Estimate' + (full ? ' for ' + full : ''),
     body: 'Hey' + (first ? ' ' + first : '') + ',\n\n' + emailTemplate().trim() + '\n'
   };
 }
 function openMailDraft(p){
-  location.href = 'mailto:' + encodeURIComponent(p.to).replace(/%40/g, '@') +
-    '?subject=' + encodeURIComponent(p.subject) + '&body=' + encodeURIComponent(p.body);
+  const q = [];
+  if(p.cc) q.push('cc=' + encodeURIComponent(p.cc));
+  q.push('subject=' + encodeURIComponent(p.subject));
+  q.push('body=' + encodeURIComponent(p.body));
+  location.href = 'mailto:' + encodeURIComponent(p.to).replace(/%40/g, '@') + '?' + q.join('&');
 }
-async function shareEmail(){
-  const st = document.getElementById('emailStatus');
-  const p = emailParts();
+
+// ---- Save the estimate PDF into the CRM (client sheet, step 2 Estimate) ----
+const CRM_API = 'https://script.google.com/macros/s/AKfycbwhMYk43dtfIDzvAuKRi61O2lYtUbAjjFnwSgeBGdYb4jSArPfgIrbIB0HwQF6wlNXaJQ/exec';
+function crmGet(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
+async function crmCall(action, body){
+  const r = await fetch(CRM_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ token: crmGet('ch_crmPin'), action: action }, body || {})) });
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.error || 'The CRM said no');
+  return j;
+}
+function blobToB64(blob){
+  return new Promise(function(ok, no){ const r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1]); }; r.onerror = no; r.readAsDataURL(blob); });
+}
+function estimateForCrm(){
+  const d = buildData();
+  const options = d.selectedTiers.length
+    ? d.selectedTiers.map(function(t){ return { label: plainText(t.label), total: Math.round((d.optTotal + t.total) * 100) / 100 }; })
+    : [{ label: 'Project total', total: Math.round(d.optTotal * 100) / 100 }];
+  const names = d.items.filter(function(i){ return !i.isTier; }).map(function(i){ return plainText(i.name); }).filter(Boolean);
+  const tierNames = d.selectedTiers.map(function(t){ return plainText(t.label); });
+  const all = tierNames.length ? [tierNames.join(' or ')].concat(names) : names;
+  const scope = all.length ? all.join(', ') + '.' : '';
+  const items = d.items.map(function(i){
+    const nm = plainText(i.name);
+    const q = parseFloat(String(i.qty).replace(/,/g, '')) || 1;
+    if(i.isTier) return { name: nm, full: nm, desc: plainText(i.desc), qty: q, unit: Math.round(i.total / q * 100) / 100, sqft: true, total: i.total, tier: true };
+    return { name: nm, full: nm, desc: plainText(i.desc), qty: q, unit: Math.round(i.total / q * 100) / 100, sqft: false, total: i.total, tier: false };
+  });
+  return { d: d, options: options, scope: scope, items: items };
+}
+async function saveToCrm(blob, fileName){
+  if(!crmGet('ch_crmPin')) return { ok: false, why: 'The jobs app is not set up on this phone, so it was not saved to the CRM.' };
+  const info = estimateForCrm(), d = info.d;
+  const nm = d.clientName.trim(), em = (d.clientEmail || '').trim().toLowerCase();
+  if(!nm) return { ok: false, why: 'Add the client name so it can be saved to the CRM.' };
+  const list = (await crmCall('list')).clients || [];
+  const low = function(x){ return String(x || '').trim().toLowerCase(); };
+  let c = list.find(function(x){ return low(x.name) === low(nm); }) || (em ? list.find(function(x){ return low(x.email) === em; }) : null);
+  let created = false;
+  if(!c){
+    c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm, phone: d.clientPhone.trim(), email: (d.clientEmail || '').trim(), address: d.propAddress.trim(),
+      source: '', notes: 'Added from the proposal generator', insp: { when: '', by: (document.getElementById('preparedBy') || {}).value || '', cal: false }, createdAt: Date.now(), updatedAt: Date.now() };
+    created = true;
+  }
+  const up = await crmCall('upload', { name: nm + ' estimate.pdf', b64: await blobToB64(blob) });
+  c.est = Object.assign({}, c.est || {}, { assetId: up.id, url: up.url, fileName: fileName, uploadedAt: Date.now(), options: info.options, scope: info.scope, items: info.items });
+  if(!c.email && d.clientEmail) c.email = d.clientEmail.trim();
+  if(!c.phone && d.clientPhone) c.phone = d.clientPhone.trim();
+  if(!c.address && d.propAddress) c.address = d.propAddress.trim();
+  c.updatedAt = Date.now();
+  delete c.editing; delete c.confirmDel;
+  await crmCall('save', { client: c });
+  return { ok: true, created: created, name: c.name };
+}
+
+async function shareEmailPdf(){
   const r = window.__pdfReady;
-  if(p.to && navigator.clipboard){ try { navigator.clipboard.writeText(p.to).catch(function(){}); } catch(e){} }
   let file = null;
   try { file = new File([r.blob], r.name, { type: 'application/pdf' }); } catch(e){}
   if(file && navigator.canShare && navigator.canShare({ files: [file] })){
-    try {
-      await navigator.share({ files: [file], title: p.subject, text: p.body });
-      st.className = 'tracker-status ok';
-      st.textContent = 'Sent to your share menu ✓';
-      return;
-    } catch(e){ if(e && e.name === 'AbortError') return; }
-  }
-  pdfDownload(r.blob, r.name); openMailDraft(p);
+    try { await navigator.share({ files: [file] }); } catch(e){ if(!(e && e.name === 'AbortError')) pdfDownload(r.blob, r.name); }
+  } else { pdfDownload(r.blob, r.name); }
+  const s2 = document.getElementById('emailStep2'); if(s2) s2.style.display = 'block';
 }
+function openEstimateEmail(){ openMailDraft(emailParts()); }
 async function emailEstimate(){
   const st = document.getElementById('emailStatus');
   const btn = document.getElementById('emailBtn');
-  st.className = 'tracker-status'; st.textContent = 'Making the PDF for the email…';
+  st.className = 'tracker-status'; st.textContent = 'Making the PDF…';
   btn.disabled = true;
   try {
     const blob = await buildPdfBlob();
+    const name = window.__pdfReady.name;
+    st.textContent = 'Saving it to the CRM…';
+    let crm;
+    try { crm = await saveToCrm(blob, name); } catch(e){ crm = { ok: false, why: 'Could not save to the CRM (' + (e && e.message ? e.message : e) + ').' }; }
+    const crmLine = crm.ok ? 'Saved to the CRM under ' + crm.name + ', step 2 Estimate' + (crm.created ? ' (new client added)' : '') + ' ✓' : crm.why;
     const p = emailParts();
+    const esc = function(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+    const cc = p.cc ? ' CC ' + esc(p.cc) + '.' : '';
     if(PDF_IS_MOBILE){
-      st.className = 'tracker-status ok';
-      st.innerHTML = 'Email ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="shareEmail()">Tap here, then pick Mail</button>' +
-        '<div style="font-weight:600;margin-top:6px">The PDF and message go into the email. ' + (p.to ? 'The client email (' + p.to.replace(/</g,'&lt;') + ') is copied, so paste it in the To line.' : 'Add the client email in the To line.') + '</div>';
+      st.className = 'tracker-status ' + (crm.ok ? 'ok' : 'err');
+      st.innerHTML = '<div>' + esc(crmLine) + '</div>' +
+        '<button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="shareEmailPdf()">1. Tap here, then Save to Files</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">Saves the PDF on your phone so you can attach it.</div>' +
+        '<div id="emailStep2"><button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="openEstimateEmail()">2. Open the email</button>' +
+        '<div style="font-weight:600;margin-top:6px;color:var(--muted)">To, CC, subject and message are filled in.' + cc + ' Tap the attach button in the email and pick the PDF from Recents.</div></div>';
     } else {
-      pdfDownload(blob, window.__pdfReady.name);
+      pdfDownload(blob, name);
       openMailDraft(p);
-      st.className = 'tracker-status ok';
-      st.textContent = 'Email draft opened with the message filled in. The PDF just saved to your Downloads: drag it into the email to attach it.';
+      st.className = 'tracker-status ' + (crm.ok ? 'ok' : 'err');
+      st.textContent = crmLine + ' Email opened with To, CC, subject and message filled in. The PDF also saved to your Downloads: drag it into the email to attach it.';
     }
   } catch(e){
-    st.className = 'tracker-status err'; st.textContent = 'Email problem: ' + (e && e.message ? e.message : e);
+    st.className = 'tracker-status err'; st.textContent = 'Problem: ' + (e && e.message ? e.message : e);
   } finally { btn.disabled = false; }
 }
 document.addEventListener('DOMContentLoaded', initEmailTemplate);
