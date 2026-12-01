@@ -169,7 +169,8 @@ function outlook({subject, start, end, allday, location, body, invite}){
   return 'https://outlook.office.com/calendar/0/deeplink/compose?' + Object.entries(p).map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
 }
 // On a phone, open the Outlook app itself (ms-outlook:// link); on a computer, Outlook on the web.
-const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+// iPhones set to 'Request Desktop Website' and iPads report a Mac browser, so also check for a touch screen.
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || !!(navigator.userAgentData && navigator.userAgentData.mobile);
 function outlookApp({subject, start, end, allday, location, body, invite}){
   // Send times to the Outlook phone app in UTC so it can't shift them, and end all day jobs on the last job day
   // (the app counts the end day as a full day).
