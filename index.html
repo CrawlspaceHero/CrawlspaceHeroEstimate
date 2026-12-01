@@ -100,6 +100,11 @@
   .tracker-status{font-size:12px;font-weight:700;text-align:center;min-height:16px;color:var(--muted);}
   .tracker-status.ok{color:#1F7A3A;}
   .tracker-status.err{color:#B3261E;}
+  .email-tpl-box{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#FAFAF7;font-size:13px;}
+  .email-tpl-box summary{cursor:pointer;font-weight:700;}
+  .email-tpl-note{font-size:12px;color:var(--muted);margin:8px 0 6px;}
+  .email-tpl-box textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;line-height:1.45;padding:8px;border:1px solid var(--line);border-radius:6px;margin-bottom:8px;}
+  .email-tpl-box button{width:100%;}
   input[type=text], input[type=number], input[type=date], input[type=email], select, textarea{
     width:100%;
     padding:8px 10px;
@@ -440,6 +445,13 @@
       <button class="btn-primary" onclick="downloadWord(); logEstimate('Word document')">Download as Word Document</button>
       <button class="btn-secondary" onclick="generateCustomerLink(); logEstimate('Customer link')">Get Customer Link (Interactive)</button>
       <button class="btn-secondary" onclick="downloadCustomerQuote(); logEstimate('Interactive file')">Download Interactive File</button>
+      <button class="btn-primary" id="emailBtn" onclick="emailEstimate(); logEstimate('Email')">Email Estimate (PDF attached)</button>
+      <div id="emailStatus" class="tracker-status" aria-live="polite"></div>
+      <details class="email-tpl-box"><summary>Edit the email message</summary>
+        <div class="email-tpl-note">Starts with "Hey" and the client's first name automatically. Your changes are saved on this device.</div>
+        <textarea id="emailTpl" rows="12"></textarea>
+        <button type="button" class="btn-secondary" onclick="resetEmailTemplate()">Reset to the standard message</button>
+      </details>
       <button class="btn-primary" id="pdfBtn" onclick="savePdf(); logEstimate('PDF')">Save as PDF</button>
       <div id="pdfStatus" class="tracker-status" aria-live="polite"></div>
       <button class="btn-secondary" onclick="logEstimate('Print / PDF'); window.print()">Print</button>
@@ -1469,25 +1481,20 @@ function pdfShareOrSave(blob, name){
   pdfDownload(blob, name);
   return Promise.resolve();
 }
-async function savePdf(){
-  const st = document.getElementById('pdfStatus');
-  const btn = document.getElementById('pdfBtn');
+const PDF_IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function buildPdfBlob(){
+  render();
+  const src = document.getElementById('sheet');
   const name = pdfFileName();
-  if(window.__pdfReady && window.__pdfReady.name === name && window.__pdfReady.stamp === document.getElementById('sheet').innerHTML){
-    pdfShareOrSave(window.__pdfReady.blob, name); return;
-  }
-  st.className = 'tracker-status'; st.textContent = 'Making your PDF…';
-  btn.disabled = true;
+  if(window.__pdfReady && window.__pdfReady.name === name && window.__pdfReady.stamp === src.innerHTML) return window.__pdfReady.blob;
+  await loadPdfLib();
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:816px;background:#fff;box-sizing:border-box;';
+  const clone = src.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.style.cssText = 'box-sizing:border-box;width:816px;max-width:none;min-width:0;min-height:0;padding:40px 52px;box-shadow:none;margin:0;background:#fff;';
+  box.appendChild(clone); document.body.appendChild(box);
   try {
-    render();
-    await loadPdfLib();
-    const src = document.getElementById('sheet');
-    const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:816px;background:#fff;box-sizing:border-box;';
-    const clone = src.cloneNode(true);
-    clone.removeAttribute('id');
-    clone.style.cssText = 'box-sizing:border-box;width:816px;max-width:none;min-width:0;min-height:0;padding:40px 52px;box-shadow:none;margin:0;background:#fff;';
-    box.appendChild(clone); document.body.appendChild(box);
     const blob = await html2pdf().set({
       margin: [0.3, 0, 0.35, 0],
       filename: name,
@@ -1496,22 +1503,105 @@ async function savePdf(){
       jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'li', 'h2', 'h3', '.doc-recipient', '.photo-grid img'] }
     }).from(clone).outputPdf('blob');
-    box.remove();
     window.__pdfReady = { blob: blob, name: name, stamp: src.innerHTML };
-    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if(mobile){
+    return blob;
+  } finally { box.remove(); }
+}
+async function savePdf(){
+  const st = document.getElementById('pdfStatus');
+  const btn = document.getElementById('pdfBtn');
+  const name = pdfFileName();
+  st.className = 'tracker-status'; st.textContent = 'Making your PDF…';
+  btn.disabled = true;
+  try {
+    const blob = await buildPdfBlob();
+    if(PDF_IS_MOBILE){
       st.className = 'tracker-status ok';
-      st.innerHTML = 'PDF ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="savePdf()">Tap here to save or send it</button>';
+      st.innerHTML = 'PDF ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="pdfShareOrSave(window.__pdfReady.blob, window.__pdfReady.name)">Tap here to save or send it</button>';
     } else {
       pdfDownload(blob, name);
       st.className = 'tracker-status ok'; st.textContent = 'PDF saved to your Downloads ✓ (' + name + ')';
     }
   } catch(e){
     st.className = 'tracker-status err'; st.textContent = 'PDF problem: ' + (e && e.message ? e.message : e) + '. You can still use Print.';
-  } finally {
-    btn.disabled = false;
-  }
+  } finally { btn.disabled = false; }
 }
+
+// ---- Email the estimate: PDF attached + the standard message ----
+const EMAIL_TPL_DEFAULT = "It was nice meeting you earlier, and thanks for taking the time to go over your concerns about the crawlspace. Your encapsulation estimate is attached with some different scope of work options. I knocked down the pricing on a couple items and brought the floor jacks down to half price. I've left the gutter downspout extensions out of the total now as an additional add-on that we can add later if needed once we know what's the current situation with the existing ones.\n\nWe do not require a security deposit. If you'd like to move forward, simply reply to this email with the scope of work you'd like to proceed with and your acceptance of the proposal, or you can sign and return the attached PDF. With the holidays coming up, we are booking into January.\n\nHere are some links to our online pages to check out our work or give us a follow on Instagram.\nWebsite: www.nhitn.com\nFacebook: https://www.facebook.com/share/18SdgPjSyc/?mibextid=wwXIfr\nGoogle business page (with reviews): https://share.google/KUlPeBu7x4V3jJDcD\nInstagram: https://www.instagram.com/crawlspace_hero?igsh=d2UwZW5zODM5ZzNh\n\nPlease feel free to reach out if you have any questions or need adjustments, I'm happy to walk through any options with you. I look forward to hearing from you!";
+const EMAIL_TPL_KEY = 'ch_emailTemplate';
+function emailTemplate(){
+  const box = document.getElementById('emailTpl');
+  if(box && box.value.trim()) return box.value;
+  try { return localStorage.getItem(EMAIL_TPL_KEY) || EMAIL_TPL_DEFAULT; } catch(e){ return EMAIL_TPL_DEFAULT; }
+}
+function initEmailTemplate(){
+  const box = document.getElementById('emailTpl');
+  if(!box) return;
+  let t = EMAIL_TPL_DEFAULT;
+  try { t = localStorage.getItem(EMAIL_TPL_KEY) || EMAIL_TPL_DEFAULT; } catch(e){}
+  box.value = t;
+  box.addEventListener('input', function(){ try { localStorage.setItem(EMAIL_TPL_KEY, box.value); } catch(e){} });
+}
+function resetEmailTemplate(){
+  const box = document.getElementById('emailTpl');
+  box.value = EMAIL_TPL_DEFAULT;
+  try { localStorage.removeItem(EMAIL_TPL_KEY); } catch(e){}
+}
+function emailParts(){
+  const full = (document.getElementById('clientName').value || '').trim();
+  const first = full.split(/\s+/)[0] || '';
+  return {
+    to: (document.getElementById('clientEmail').value || '').trim(),
+    subject: 'Your Crawlspace Hero Estimate',
+    body: 'Hey' + (first ? ' ' + first : '') + ',\n\n' + emailTemplate().trim() + '\n'
+  };
+}
+function openMailDraft(p){
+  location.href = 'mailto:' + encodeURIComponent(p.to).replace(/%40/g, '@') +
+    '?subject=' + encodeURIComponent(p.subject) + '&body=' + encodeURIComponent(p.body);
+}
+async function shareEmail(){
+  const st = document.getElementById('emailStatus');
+  const p = emailParts();
+  const r = window.__pdfReady;
+  if(p.to && navigator.clipboard){ try { navigator.clipboard.writeText(p.to).catch(function(){}); } catch(e){} }
+  let file = null;
+  try { file = new File([r.blob], r.name, { type: 'application/pdf' }); } catch(e){}
+  if(file && navigator.canShare && navigator.canShare({ files: [file] })){
+    try {
+      await navigator.share({ files: [file], title: p.subject, text: p.body });
+      st.className = 'tracker-status ok';
+      st.textContent = 'Sent to your share menu ✓';
+      return;
+    } catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  pdfDownload(r.blob, r.name); openMailDraft(p);
+}
+async function emailEstimate(){
+  const st = document.getElementById('emailStatus');
+  const btn = document.getElementById('emailBtn');
+  st.className = 'tracker-status'; st.textContent = 'Making the PDF for the email…';
+  btn.disabled = true;
+  try {
+    const blob = await buildPdfBlob();
+    const p = emailParts();
+    if(PDF_IS_MOBILE){
+      st.className = 'tracker-status ok';
+      st.innerHTML = 'Email ready ✓ <button type="button" class="btn-primary" style="margin-top:8px;width:100%" onclick="shareEmail()">Tap here, then pick Mail</button>' +
+        '<div style="font-weight:600;margin-top:6px">The PDF and message go into the email. ' + (p.to ? 'The client email (' + p.to.replace(/</g,'&lt;') + ') is copied, so paste it in the To line.' : 'Add the client email in the To line.') + '</div>';
+    } else {
+      pdfDownload(blob, window.__pdfReady.name);
+      openMailDraft(p);
+      st.className = 'tracker-status ok';
+      st.textContent = 'Email draft opened with the message filled in. The PDF just saved to your Downloads: drag it into the email to attach it.';
+    }
+  } catch(e){
+    st.className = 'tracker-status err'; st.textContent = 'Email problem: ' + (e && e.message ? e.message : e);
+  } finally { btn.disabled = false; }
+}
+document.addEventListener('DOMContentLoaded', initEmailTemplate);
+if(document.readyState !== 'loading') initEmailTemplate();
 
 // ---- Inspection photos (kept in memory only, printed with the estimate) ----
 const inspectionPhotos = [];
