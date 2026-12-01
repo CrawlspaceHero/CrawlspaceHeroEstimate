@@ -15,13 +15,14 @@ async function parseEstimate(data){
   const raw = []; let cols = null, curItem = null, done = false;
   for(let pn = 1; pn <= doc.numPages && !done; pn++){
     const pg = await doc.getPage(pn), tc = await pg.getTextContent();
-    const frags = tc.items.filter(t => t.str !== '').map(t => ({x:t.transform[4], y:t.transform[5], w:t.width, s:t.str, h:Math.abs(t.transform[3]) || 9}));
+    const frags = tc.items.filter(t => t.str !== '' && !/https?:|\.github\.io/i.test(t.str)).map(t => ({x:t.transform[4], y:t.transform[5], w:t.width, s:t.str, h:Math.abs(t.transform[3]) || 9}));
     const rows = [];
     frags.forEach(f => { const r = rows.find(r => Math.abs(r.y - f.y) < 2); if(r) r.f.push(f); else rows.push({y:f.y, f:[f]}); });
     rows.sort((a, b) => b.y - a.y); rows.forEach(r => r.f.sort((a, b) => a.x - b.x));
     const join = fs => { let out = '', end = null; fs.forEach(f => { if(end != null && f.x - end > f.h * 0.18 && !out.endsWith(' ')) out += ' '; out += f.s; end = f.x + f.w; }); return out.replace(/\s+/g, ' ').trim(); };
     for(const r of rows){
       const flat = r.f.map(f => f.s).join('').replace(/\s+/g, '');
+      if(/\d{1,2}\/\d{1,2}\/\d{2,4},?\d{1,2}:\d{2}|^\d+\/\d+$/.test(flat)) continue; // browser print header or footer
       if(!cols){
         if(/Product\/ServiceDescription/i.test(flat)){
           let acc = '', xs = [];
