@@ -47,6 +47,39 @@ main{max-width:900px;margin:0 auto;padding:14px max(4vw,14px) 80px}
 .pill.warn{background:var(--y);color:var(--d)}
 .pill.ok{background:light-dark(#dff3e5,#173322);color:var(--ok)}
 .empty{text-align:center;color:var(--mute);padding:48px 12px}
+/* Calendar: the month you're booking into, at a glance */
+.caltot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;justify-content:center;
+  background:var(--y);color:var(--d);border-radius:14px;padding:12px 14px;margin-bottom:12px;
+  font-family:Montserrat,system-ui,sans-serif;font-weight:800;text-align:center}
+.caltot b{font-size:24px}
+.caltot span{font-family:"Nunito Sans",system-ui,sans-serif;font-weight:700;font-size:13px}
+.calhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.calhead h3{flex:1;text-align:center;font-size:17px}
+.calnav{background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;min-width:46px;font-weight:800}
+.calwrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.caldow{text-align:center;font-size:11px;font-weight:800;color:var(--mute);padding:2px 0}
+.calday{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:64px;
+  padding:3px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.calday.out{opacity:.4}
+.calday.today{border:2px solid var(--y)}
+.caldnum{font-size:11px;font-weight:800;color:var(--mute);text-align:right;line-height:1.2}
+.calday.has .caldnum{color:var(--ink)}
+.caljob{display:block;width:100%;text-align:left;background:var(--y);color:var(--d);border:0;
+  border-radius:5px;padding:2px 3px;font-size:9.5px;font-weight:800;line-height:1.25;overflow:hidden;
+  letter-spacing:-.2px}
+.caljob b,.caljob i{display:block;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caljob.cont{background:light-dark(#fdeec0,#4a3f17);color:var(--ink)}
+.calmore{font-size:9.5px;font-weight:700;color:var(--mute);padding-left:2px}
+.callist{display:grid;gap:8px;margin-top:14px}
+.callist h4{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:4px 0 0}
+.calrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);
+  border:1px solid var(--line);border-left:5px solid var(--y);border-radius:12px;padding:10px 12px;min-height:52px}
+.calrow .cdate{font-size:12px;font-weight:800;color:var(--mute);min-width:62px}
+.calrow .cname{flex:1;font-weight:700}
+.calrow .cname small{display:block;font-weight:600;font-size:12px;color:var(--mute)}
+.calrow .cval{font-family:Montserrat,system-ui,sans-serif;font-weight:800;white-space:nowrap}
+@media(max-width:430px){.calday{min-height:56px}.calwrap{padding:7px}}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;display:none}
 .sheet.open{display:block}
 .shead{position:sticky;top:0;background:var(--d);color:#fff;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);z-index:2}
@@ -132,6 +165,7 @@ const PIN_KEY = 'ch_crmPin', ME_KEY = 'ch_crmMe';
 const ls = {get:k => { try{ return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set:(k,v) => { try{ localStorage.setItem(k, v); } catch(e){} }};
 let pin = ls.get(PIN_KEY), me = ls.get(ME_KEY);
 let clients = [], settings = {kevin:'Mulcaire@nhitn.com'}, tab = 'insp', q = '', openId = null, mode = null, loaded = false, online = true;
+let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); // which month the calendar is showing
 const EMAIL = who => who === 'Kevin' ? settings.kevin : who === 'William' ? settings.william : '';
 const others = who => ['Kevin','William'].filter(w => w !== who).map(EMAIL).filter(Boolean);
 async function api(action, body){
@@ -141,7 +175,7 @@ async function api(action, body){
   return j;
 }
 const ITEMS = [["Aprilaire E70 Dehumidifier — Purchase", "Aprilaire E70 dehumidifier"], ["Aprilaire E080 Dehumidifier — Purchase", "Aprilaire E080 dehumidifier"], ["Aprilaire E100 Dehumidifier — Purchase", "Aprilaire E100 dehumidifier"], ["Electrical Subcontractor", "dedicated outlet (electrician)"], ["Thermal Wall Insulation — R-12", "R-12 thermal wall insulation"], ["Thermal Wall Insulation — R-22", "R-22 thermal wall insulation"], ["Mold Remediation — Full Scope", "full mold remediation"], ["Spot Mold Remediation", "spot mold remediation"], ["Sump Pump — with Dedicated Outlet", "sump pump with dedicated outlet"], ["Flooded Crawlspace Pump Out", "flooded crawlspace pump out and drying"], ["2\" x 6\" Drain (YCS)", "YCS 2x6 drain"], ["EZ Flow Perimeter Drainage", "EZ Flow perimeter drainage"], ["Drainage Mat (under encapsulation)", "drainage mat"], ["Insulation Removal & Disposal", "insulation removal"], ["New Crawlspace Door", "new crawlspace door"], ["New Custom Crawlspace PVC Door", "custom PVC crawlspace door"], ["Crawlspace String Lights — 50 ft", "string lights"], ["Crawlspace Fogging", "fogging"], ["Jobsite Debris Removal", "debris removal"], ["Downspout Extension", "downspout extensions"], ["10 Mil Vapor Barrier — Ground Only", "10 mil ground vapor barrier"], ["6 Mil Black Vapor Barrier — Ground Only", "6 mil ground vapor barrier"], ["Floor Support Jack Posts", "floor support jack posts"], ["Radon Mitigation System (Slab Foundation)", "slab radon mitigation system"], ["Radon Mitigation System (Crawlspace)", "crawlspace radon mitigation system"], ["Radon Mitigation Fan Replacement", "radon fan replacement"], ["Radon Test", "48 hour radon test"]];
-const TABS = [['insp','Inspections'],['est','Estimates out'],['jobs','Scheduled'],['unpaid','Unpaid'],['paid','Paid'],['lost','Lost']];
+const TABS = [['insp','Inspections'],['est','Estimates out'],['jobs','Scheduled'],['cal','Calendar'],['unpaid','Unpaid'],['paid','Paid'],['lost','Lost']];
 
 function stage(c){
   const j = c.job || {};
@@ -212,10 +246,93 @@ function sortKey(c){
   return String(-(c.updatedAt || 0)).padStart(16, '0');
 }
 
+// ---- Calendar: every closed job laid out on the month you're booking into ----
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const monthKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'Job';
+// A calendar square is too narrow for $12,660, so chips get $12.7k
+const shortMoney = n => {
+  if(n == null || isNaN(n)) return '';
+  if(n < 1000) return '$' + Math.round(n);
+  const k = n / 1000;
+  return '$' + (k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')) + 'k';
+};
+
+// Every day a job occupies, so a two day job shows on both days.
+function jobSpan(c){
+  const j = c.job || {};
+  if(j.closed !== true || !j.date) return [];
+  const out = [];
+  for(let i = 0; i < jobDays(c); i++) out.push(addDays(j.date, i));
+  return out;
+}
+function calShift(n){
+  calMonth.setMonth(calMonth.getMonth() + n);
+  render();
+}
+function renderCal(){
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
+  const startKey = ymd(first), endKey = ymd(last);
+
+  // Which jobs touch this month, and what each day holds
+  const byDay = {};
+  let total = 0, count = 0;
+  clients.forEach(c => {
+    const days = jobSpan(c);
+    if(!days.length) return;
+    days.forEach((d, i) => {
+      if(d < startKey || d > endKey) return;
+      (byDay[d] = byDay[d] || []).push({c, cont: i > 0});
+    });
+    // The money counts once, on the month the job starts in
+    if(c.job.date >= startKey && c.job.date <= endKey){ total += jobTotal(c) || 0; count++; }
+  });
+
+  const cells = [];
+  for(let i = 0; i < first.getDay(); i++) cells.push(null);
+  for(let d = 1; d <= last.getDate(); d++) cells.push(new Date(y, m, d));
+  while(cells.length % 7) cells.push(null);
+
+  const now = today();
+  const grid = ['S','M','T','W','T','F','S'].map(d => `<div class="caldow">${d}</div>`).join('')
+    + cells.map(d => {
+      if(!d) return '<div class="calday out"></div>';
+      const key = ymd(d), jobs = byDay[key] || [];
+      const shown = jobs.slice(0, 2).map(({c, cont}) =>
+        `<button class="caljob${cont ? ' cont' : ''}" data-open="${esc(c.id)}" title="${esc(c.name)} ${esc(money(jobTotal(c)) || '')}"><b>${esc(firstName(c.name))}</b><i>${cont ? 'cont.' : esc(shortMoney(jobTotal(c)))}</i></button>`
+      ).join('');
+      const more = jobs.length > 2 ? `<div class="calmore">+${jobs.length - 2} more</div>` : '';
+      return `<div class="calday${jobs.length ? ' has' : ''}${key === now ? ' today' : ''}">`
+        + `<div class="caldnum">${d.getDate()}</div>${shown}${more}</div>`;
+    }).join('');
+
+  // The month's jobs in date order, where the full name and price fit
+  const rows = clients.filter(c => {
+    const jd = (c.job || {}).date;
+    return c.job && c.job.closed === true && jd && jd >= startKey && jd <= endKey;
+  }).sort((a, b) => a.job.date < b.job.date ? -1 : 1).map(c => {
+    const d = jobDays(c);
+    return `<button class="calrow" data-open="${esc(c.id)}">`
+      + `<span class="cdate">${esc(fmtDay(c.job.date).replace(/^\w+, /, ''))}</span>`
+      + `<span class="cname">${esc(c.name)}<small>${esc(c.address || 'No address')}${d > 1 ? ' · ' + d + ' days' : ''}</small></span>`
+      + `<span class="cval">${esc(money(jobTotal(c)) || '')}</span></button>`;
+  }).join('');
+
+  return `<div class="caltot"><b>${esc(money(total) || '$0')}</b>`
+      + `<span>booked for ${MONTHS[m]}${count ? ' · ' + count + ' job' + (count > 1 ? 's' : '') : ''}</span></div>`
+    + `<div class="calhead"><button class="calnav" data-calnav="-1" aria-label="Previous month">‹</button>`
+    + `<h3>${MONTHS[m]} ${y}</h3>`
+    + `<button class="calnav" data-calnav="1" aria-label="Next month">›</button></div>`
+    + `<div class="calwrap"><div class="calgrid">${grid}</div></div>`
+    + (rows ? `<div class="callist"><h4>${MONTHS[m]} jobs</h4>${rows}</div>`
+            : `<div class="empty">Nothing booked in ${MONTHS[m]} yet. Close a job and give it a day and it lands here.</div>`);
+}
+
 function render(){
   const counts = {}; TABS.forEach(([k]) => counts[k] = 0);
   clients.forEach(c => counts[stage(c)]++);
-  $('#tabs').innerHTML = TABS.map(([k,l]) => `<button class="tab${k === tab && !q ? ' on' : ''}${k === 'unpaid' && counts[k] ? ' alert' : ''}" data-tab="${k}">${l}<b>${counts[k]}</b></button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k,l]) => `<button class="tab${k === tab && !q ? ' on' : ''}${k === 'unpaid' && counts[k] ? ' alert' : ''}" data-tab="${k}">${l}${k === 'cal' ? '' : `<b>${counts[k]}</b>`}</button>`).join('');
   const ban = [];
   if(loaded && !online) ban.push('Can\'t reach the client list right now. Check your signal; changes will not save until it\'s back.');
   if(loaded && online && !settings.william) ban.push('Add William\'s email so he\'s invited to every inspection and job. <button data-act="settings">Add it</button>');
@@ -223,6 +340,14 @@ function render(){
   $('#banner').innerHTML = ban.map(b => `<div class="note">${b}</div>`).join('');
   if(!loaded){ return; }
   const ql = q.trim().toLowerCase();
+  // The calendar is its own view, so the name search doesn't belong over it
+  if(tab === 'cal' && !ql){
+    $('#q').style.display = 'none';
+    $('#list').innerHTML = renderCal();
+    if(openId && mode === 'client') renderSheet();
+    return;
+  }
+  $('#q').style.display = '';
   let rows = ql ? clients.filter(c => [c.name,c.address,c.phone,c.email].join(' ').toLowerCase().includes(ql)) : clients.filter(c => stage(c) === tab);
   rows = rows.slice().sort((a,b) => sortKey(a) < sortKey(b) ? -1 : 1);
   const empty = {insp:'No inspections booked. Tap + New to add a client.', est:'No estimates waiting on an answer.', jobs:'No closed jobs on the schedule.', unpaid:'Everyone who\'s finished has paid.', paid:'Nothing marked paid yet.', lost:'Nobody here.'};
@@ -377,9 +502,10 @@ async function handlePdf(file){
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-open],[data-act],[data-pick],[data-delopt],[data-me],[data-inv],[data-invdel],#inspCal,#jobCal,#inspWeb,#jobWeb');
+  const t = e.target.closest('[data-tab],[data-calnav],[data-open],[data-act],[data-pick],[data-delopt],[data-me],[data-inv],[data-invdel],#inspCal,#jobCal,#inspWeb,#jobWeb');
   if(!t) return;
   if(t.dataset.tab){ tab = t.dataset.tab; q = ''; $('#q').value = ''; render(); window.scrollTo(0,0); return; }
+  if(t.dataset.calnav){ calShift(+t.dataset.calnav); return; }
   if(t.dataset.open){ openSheet('client', t.dataset.open); return; }
   const c = cur();
   if(mode === 'invoice' && c && (t.dataset.inv || t.dataset.invdel != null)){ await CHInvoice.click(t, c); return; }
