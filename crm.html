@@ -407,7 +407,9 @@ function renderSheet(){
     <label for="pdf">${est.assetId ? 'Replace estimate PDF' : 'Upload the estimate PDF'}</label><input id="pdf" type="file" accept="application/pdf,.pdf">
     <div id="readSt" class="muted"></div>
     ${opts.length || est.assetId ? `<label>Prices from the estimate</label>${opts.map((o,i) => `<div class="opt"><input data-ol="${i}" value="${esc(o.label)}" aria-label="Option name"><input data-ot="${i}" inputmode="decimal" value="${esc(o.total)}" aria-label="Total"><button data-delopt="${i}" aria-label="Remove">x</button></div>`).join('')}<button class="link" data-act="addOpt">+ Add a price</button>
-    <label for="scope">Scope summary (goes on the calendar)</label><textarea id="scope">${esc(est.scope || '')}</textarea>` : ''}</div>`;
+    <label for="scope">Scope summary (goes on the calendar)</label><textarea id="scope">${esc(est.scope || '')}</textarea>` : ''}
+    ${est.assetId && j.closed == null ? `<a class="btn ghost" href="index.html?editClient=${encodeURIComponent(c.id)}">Edit this proposal</a>
+    <p class="muted">Opens it back up with everything filled in. Saving sends them the new version and replaces this PDF.</p>` : ''}</div>`;
   const canClose = opts.length || est.assetId;
   h += `<div class="box${canClose || j.closed != null ? '' : ' dim'}"><h3><i>3</i>Did it close?${j.closed === true ? '<span class="st okt">Yes</span>' : j.closed === false ? '<span class="st">No</span>' : ''}</h3>`;
   if(j.closed == null) h += `<div class="two"><button class="btn" data-act="won">Yes</button><button class="btn ghost" data-act="lost">No</button></div>`;
