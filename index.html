@@ -288,6 +288,9 @@
   .gdisc-amt{display:none;align-items:center;gap:10px;margin-top:8px;}
   .gdisc-amt.on{display:flex;}
   .gdisc-amt label{font-size:13px;font-weight:600;}
+  .edit-note{background:#FFF6D6;border:2px solid var(--yellow);border-radius:12px;
+    padding:12px 14px;margin:0 0 14px;font-size:14px;line-height:1.5;color:#333;}
+  .edit-note.bad{background:#FDECEA;border-color:#D93025;}
   .doc-section h2{
     font-size:14px;color:var(--ink);
     border-left:4px solid var(--yellow);
@@ -393,6 +396,8 @@
       </div>
     </div>
     <div class="panel-body">
+
+    <div id="editNote" class="edit-note" style="display:none"></div>
 
     <fieldset>
       <legend>Client &amp; Job Info</legend>
@@ -1716,7 +1721,8 @@ async function saveToCrm(blob, fileName){
     created = true;
   }
   const up = await crmCall('upload', { name: nm + ' estimate.pdf', b64: await blobToB64(blob) });
-  c.est = Object.assign({}, c.est || {}, { assetId: up.id, url: up.url, fileName: fileName, uploadedAt: Date.now(), options: info.options, scope: info.scope, items: info.items });
+  // quote is the whole proposal in compact form, so it can be pulled back in and edited later
+  c.est = Object.assign({}, c.est || {}, { assetId: up.id, url: up.url, fileName: fileName, uploadedAt: Date.now(), options: info.options, scope: info.scope, items: info.items, quote: gatherQuoteData() });
   if(!c.email && d.clientEmail) c.email = d.clientEmail.trim();
   if(!c.phone && d.clientPhone) c.phone = d.clientPhone.trim();
   if(!c.address && d.propAddress) c.address = d.propAddress.trim();
@@ -1883,8 +1889,79 @@ function b64DecodeUnicode(str){
   }).join(''));
 }
 
+// ---- Pulling a proposal that's still out back in to edit it ----
+// Puts every field back the way it was sent. Saving again replaces the PDF on that client.
+function applyQuoteData(d){
+  const set = function(id, v){ const el = document.getElementById(id); if(el && v != null) el.value = v; };
+  set('sqft', d.sqft);
+  set('clientName', d.clientName); set('propAddress', d.propAddress);
+  set('clientPhone', d.clientPhone); set('clientEmail', d.clientEmail);
+  set('estNum', d.estNum); if(d.sentDate) set('sentDate', d.sentDate);
+
+  tiers.forEach(function(t){
+    const ov = (d.tiers || []).find(function(x){ return x.id === t.id; }) || {};
+    set('rate_' + t.id, ov.rate !== undefined ? ov.rate : t.rate);
+    set('desc_' + t.id, ov.desc !== undefined ? ov.desc : t.desc);
+    set('warr_' + t.id, ov.warranty !== undefined ? ov.warranty : t.warranty);
+    const cb = document.getElementById('tierchk_' + t.id);
+    if(cb) cb.checked = (d.selectedTierIds || []).indexOf(t.id) !== -1;
+  });
+
+  optionalItems.forEach(function(o){
+    const ov = (d.items || []).find(function(x){ return x.id === o.id; }) || {};
+    set('price_' + o.id, ov.price !== undefined ? ov.price : o.price);
+    set('descopt_' + o.id, ov.desc !== undefined ? ov.desc : o.desc);
+    if(o.qtyEditable) set('qty_' + o.id, ov.qty !== undefined ? ov.qty : o.qtyDefault);
+    if(o.custom) set('name_' + o.id, ov.name || '');
+    const chk = document.getElementById('chk_' + o.id);
+    if(chk) chk.checked = ov.checked !== undefined ? !!ov.checked : !!o.checked;
+    const ad = document.getElementById('addon_' + o.id);
+    if(ad) ad.checked = !!ov.addon;
+  });
+
+  const don = document.getElementById('disc_on');
+  if(don){
+    const amt = Math.max(0, parseFloat(d.disc) || 0);
+    don.checked = amt > 0;
+    if(amt > 0) set('disc_amt', amt);
+    onDiscChange();
+  }
+  onTierChange();
+  render();
+}
+
+function editNote(html, bad){
+  const el = document.getElementById('editNote');
+  if(!el) return;
+  el.className = 'edit-note' + (bad ? ' bad' : '');
+  el.innerHTML = html;
+  el.style.display = 'block';
+}
+
+async function loadProposalForEdit(id){
+  if(!crmGet('ch_crmPin')){ editNote('The jobs app isn\'t set up on this phone, so this proposal can\'t be pulled back in.', true); return; }
+  editNote('Pulling the proposal back in…');
+  let c;
+  try {
+    const list = (await crmCall('list')).clients || [];
+    c = list.find(function(x){ return x.id === id; });
+  } catch(e){ editNote('Couldn\'t reach the CRM. Check your signal and reopen this.', true); return; }
+  if(!c){ editNote('That client isn\'t in the CRM any more.', true); return; }
+  const q = c.est && c.est.quote;
+  if(!q){
+    editNote('<b>' + (c.name || 'This client') + '</b>’s estimate went out before editing was added, so there’s nothing to pull back in. Build it again here and saving will replace their PDF.', true);
+    const set = function(i, v){ const el = document.getElementById(i); if(el && v) el.value = v; };
+    set('clientName', c.name); set('propAddress', c.address); set('clientPhone', c.phone); set('clientEmail', c.email);
+    render();
+    return;
+  }
+  applyQuoteData(q);
+  editNote('Editing <b>' + (c.name || 'this client') + '</b>’s proposal. Change whatever you need, then tap <b>Save to CRM + Email Estimate</b> and it replaces their old one.');
+}
+
 const _urlParams = new URLSearchParams(location.search);
 const _quoteParam = _urlParams.get('quote');
+const _editClient = _urlParams.get('editClient');
 if(_quoteParam){
   window.addEventListener('load', function(){
     try {
@@ -1899,6 +1976,7 @@ if(_quoteParam){
   });
 } else {
   initAdminTool();
+  if(_editClient) loadProposalForEdit(_editClient);
 }
 </script>
 </body>
