@@ -277,6 +277,17 @@
   .total-label .opt-mil{font-weight:800;color:var(--ink);}
   .total-value{font-size:19px;font-weight:800;color:var(--ink);white-space:nowrap;}
   .total-single .total-value{font-size:21px;}
+  .gdisc-row{background:#FDF4DC;border-top:1px solid #FBBC05;border-bottom:1px solid #FBBC05;}
+  .gdisc-row .total-label{display:flex;align-items:center;gap:7px;}
+  .gdisc-row img{flex:none;}
+  .gdisc-row .gstars{color:#FBBC05;letter-spacing:2px;font-size:15px;line-height:1;}
+  .gdisc-row .total-value{color:#B8860B;}
+  .total-row.after-disc .total-value{font-size:21px;}
+  .gdisc-set .gdisc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .gdisc-set .gdisc-stars{color:#FBBC05;letter-spacing:2px;font-size:19px;line-height:1;}
+  .gdisc-amt{display:none;align-items:center;gap:10px;margin-top:8px;}
+  .gdisc-amt.on{display:flex;}
+  .gdisc-amt label{font-size:13px;font-weight:600;}
   .doc-section h2{
     font-size:14px;color:var(--ink);
     border-left:4px solid var(--yellow);
@@ -414,6 +425,20 @@
     <fieldset>
       <legend>Optional Line Items</legend>
       <div id="optItems"></div>
+    </fieldset>
+
+    <fieldset class="gdisc-set">
+      <legend>Google Review Discount</legend>
+      <div class="gdisc-head">
+        <img id="gdiscLogo" alt="" width="22" height="22">
+        <span class="gdisc-stars" aria-label="5 stars">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+      </div>
+      <label><input type="checkbox" id="disc_on" onchange="onDiscChange()"> Offer a discount for a Google review</label>
+      <div id="discAmtRow" class="gdisc-amt">
+        <label for="disc_amt">Discount amount</label>
+        <input type="number" class="price-input" id="disc_amt" value="100" step="1" min="0" onchange="render()" title="Discount amount">
+      </div>
+      <p class="photo-hint">Comes off every encapsulation option shown in the total.</p>
     </fieldset>
 
     <fieldset>
@@ -625,7 +650,27 @@ document.querySelectorAll('input').forEach(el=>el.addEventListener('input', rend
 document.querySelectorAll('textarea').forEach(el=>el.addEventListener('input', render));
 
 document.getElementById('sentDate').valueAsDate = new Date();
+if(GLOGO){ document.getElementById('gdiscLogo').src = GLOGO; }
 render();
+}
+
+// Google style G badge, drawn once on a canvas (same one the invoice maker uses).
+const GLOGO = (() => { try{ const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), r = 33, d = Math.PI / 180;
+  x.lineWidth = 17; [['#4285F4', 0, 45], ['#34A853', 45, 135], ['#FBBC05', 135, 225], ['#EA4335', 225, 325]].forEach(([col, a, b]) => { x.strokeStyle = col; x.beginPath(); x.arc(48, 48, r, a * d, b * d); x.stroke(); });
+  x.fillStyle = '#4285F4'; x.fillRect(48, 39.5, r + 8.5, 17); return c.toDataURL('image/png'); }catch(e){ return ''; } })();
+const GSTARS = '★★★★★';
+
+function discBand(amt){
+  return `<div class="total-row gdisc-row"><span class="total-label">`
+    + (GLOGO ? `<img src="${GLOGO}" alt="" width="20" height="20">` : '')
+    + `<span class="gstars" aria-label="5 stars">${GSTARS}</span>Google Review Discount</span>`
+    + `<span class="total-value">-${money(amt)}</span></div>`;
+}
+
+function onDiscChange(){
+  const on = document.getElementById('disc_on').checked;
+  document.getElementById('discAmtRow').classList.toggle('on', on);
+  render();
 }
 
 function money(n){ return '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
@@ -683,8 +728,17 @@ function buildData(){
     clientEmail: document.getElementById('clientEmail').value,
     estNum: document.getElementById('estNum').value,
     sentDate: document.getElementById('sentDate').value,
-    sqft, items, addons, optTotal, selectedTiers
+    sqft, items, addons, optTotal, selectedTiers,
+    disc: discAmount()
   };
+}
+
+// The Google review discount, as a positive number. 0 means it is off.
+function discAmount(){
+  const on = document.getElementById('disc_on');
+  if(!on || !on.checked) return 0;
+  const amt = parseFloat(document.getElementById('disc_amt').value) || 0;
+  return amt > 0 ? amt : 0;
 }
 
 const termsHTML = `
@@ -769,22 +823,36 @@ function render(){
 
   let totalsBlock = '';
   let totalsNote = 'Total reflects only the services selected above.';
+  const disc = d.disc;
+  const after = v => Math.max(0, v - disc);
   if(d.selectedTiers.length === 0){
     totalsBlock = `<div class="totals-box"><div class="totals-head">Project Total</div>
-      <div class="total-row total-single"><span class="total-label">Total for the scope above</span>
-      <span class="total-value">${money(d.optTotal)}</span></div></div>`;
+      <div class="total-row${disc ? '' : ' total-single'}"><span class="total-label">Total for the scope above</span>
+      <span class="total-value">${money(d.optTotal)}</span></div>`
+      + (disc ? discBand(disc) + `<div class="total-row after-disc"><span class="total-label">Your Total</span>
+      <span class="total-value">${money(after(d.optTotal))}</span></div>` : '')
+      + `</div>`;
   } else if(d.selectedTiers.length === 1){
     const t = d.selectedTiers[0];
+    const full = d.optTotal + t.total;
     totalsBlock = `<div class="totals-box"><div class="totals-head">Project Total</div>
-      <div class="total-row total-single"><span class="total-label">Scope above with <span class="opt-mil">${t.label}</span></span>
-      <span class="total-value">${money(d.optTotal + t.total)}</span></div></div>`;
+      <div class="total-row${disc ? '' : ' total-single'}"><span class="total-label">Scope above with <span class="opt-mil">${t.label}</span></span>
+      <span class="total-value">${money(full)}</span></div>`
+      + (disc ? discBand(disc) + `<div class="total-row after-disc"><span class="total-label">Your Total</span>
+      <span class="total-value">${money(after(full))}</span></div>` : '')
+      + `</div>`;
   } else {
     totalsNote = 'The scope above is priced ' + (d.selectedTiers.length===2 ? 'two' : 'several') + ' ways below \u2014 every other line item is included in each price.';
     totalsBlock = `<div class="totals-box"><div class="totals-head">Choose Your Encapsulation \u2014 Project Total</div>` +
       d.selectedTiers.map(t=>
         `<div class="total-row"><span class="total-label">Scope above with <span class="opt-mil">${t.label}</span></span>
          <span class="total-value">${money(d.optTotal + t.total)}</span></div>`
-      ).join('') + `</div>`;
+      ).join('')
+      + (disc ? discBand(disc) + d.selectedTiers.map(t=>
+        `<div class="total-row after-disc"><span class="total-label">Your total with <span class="opt-mil">${t.label}</span></span>
+         <span class="total-value">${money(after(d.optTotal + t.total))}</span></div>`
+      ).join('') : '')
+      + `</div>`;
   }
 
   const html = `
@@ -890,12 +958,14 @@ function gatherQuoteData(){
     clientPhone: document.getElementById('clientPhone').value,
     clientEmail: document.getElementById('clientEmail').value,
     estNum: document.getElementById('estNum').value,
-    sentDate: document.getElementById('sentDate').value
+    sentDate: document.getElementById('sentDate').value,
+    disc: discAmount()
   };
 }
 
 function buildCustomerQuoteHtml(data){
   const sqft = data.sqft;
+  const qDisc = Math.max(0, parseFloat(data.disc) || 0);
 
   const resolvedTiers = tiers.map(t=>{
     const ov = data.tiers.find(x=>x.id===t.id) || {};
@@ -1062,6 +1132,17 @@ function buildCustomerQuoteHtml(data){
   .qty{text-align:center;white-space:nowrap;}
   .doc-note{font-size:10px;font-style:italic;color:var(--muted);margin:6px 0 14px;}
   .doc-total{font-size:16px;font-weight:800;color:var(--ink);margin:10px 0;text-align:right;}
+  .doc-subtotal{font-size:13px;font-weight:600;color:#555;margin:10px 0 6px;}
+  .qdisc{
+    display:flex;align-items:center;gap:8px;justify-content:flex-end;
+    background:#FDF4DC;border:1px solid #FBBC05;border-radius:8px;
+    padding:8px 12px;margin:0 0 8px auto;max-width:420px;
+  }
+  .qdisc img{flex:none;}
+  .qdisc-stars{color:#FBBC05;letter-spacing:2px;font-size:15px;line-height:1;}
+  .qdisc-label{font-size:12.5px;font-weight:700;color:#333;white-space:nowrap;}
+  @media(max-width:520px){ .qdisc{max-width:none;} .qdisc-label{white-space:normal;} }
+  .qdisc-amt{font-size:15px;font-weight:800;color:#B8860B;margin-left:auto;white-space:nowrap;}
   .doc-section h2{font-size:14px;color:var(--ink);border-left:4px solid var(--yellow);padding-left:8px;margin:22px 0 8px;}
   .doc-section p, .doc-section li{font-size:12px;line-height:1.6;color:#333;}
   .doc-section ol{padding-left:18px;margin:0;}
@@ -1161,6 +1242,8 @@ function buildCustomerQuoteHtml(data){
     </table>
 
     <p class="doc-note">Total reflects every service currently marked "Include."</p>
+    ${qDisc ? `<p class="doc-total doc-subtotal">Subtotal: <span id="subtotalDisplay">$0.00</span></p>
+    <div class="qdisc" id="qdiscBand">${GLOGO ? `<img src="${GLOGO}" alt="" width="20" height="20">` : ''}<span class="qdisc-stars" aria-label="5 stars">${GSTARS}</span><span class="qdisc-label">Google Review Discount</span><span class="qdisc-amt">-${money(qDisc)}</span></div>` : ''}
     <p class="doc-total">Your Total: <span id="grandTotalDisplay">$0.00</span></p>
 
     ${addonSection}
@@ -1216,12 +1299,19 @@ function rowClick(tr){
   }
   recalc();
 }
+var QDISC = ${qDisc};
 function recalc(){
   let total = 0;
   document.querySelectorAll('tr.opt-row, tr.tier-row').forEach(function(tr){
     if(tr.dataset.selected === 'true'){ total += parseFloat(tr.dataset.total); }
   });
-  document.getElementById('grandTotalDisplay').textContent = money(total);
+  // Nothing selected means nothing to take a review discount off of.
+  const disc = total > 0 ? Math.min(QDISC, total) : 0;
+  const sub = document.getElementById('subtotalDisplay');
+  if(sub){ sub.textContent = money(total); sub.parentNode.style.display = disc ? '' : 'none'; }
+  const band = document.getElementById('qdiscBand');
+  if(band){ band.style.display = disc ? '' : 'none'; }
+  document.getElementById('grandTotalDisplay').textContent = money(total - disc);
 
   let addonTotal = 0;
   document.querySelectorAll('tr.addon-row').forEach(function(tr){
@@ -1231,7 +1321,7 @@ function recalc(){
   if(line){
     if(addonTotal > 0){
       line.style.display = '';
-      document.getElementById('addonTotalDisplay').textContent = money(total + addonTotal);
+      document.getElementById('addonTotalDisplay').textContent = money(total - disc + addonTotal);
     } else {
       line.style.display = 'none';
     }
@@ -1333,6 +1423,9 @@ function downloadWord(){
       .total-label{font-size:11pt;}
       .total-label .opt-mil{font-weight:bold;}
       .total-value{font-size:15pt;font-weight:bold;float:right;}
+      .gdisc-row{background:#FDF4DC;border-top:1px solid #FBBC05;border-bottom:1px solid #FBBC05;}
+      .gdisc-row .gstars{color:#FBBC05;letter-spacing:2px;}
+      .gdisc-row .total-value{color:#B8860B;}
       .tier-tag{background:#FFC629;color:#0B0B0C;font-size:8pt;font-weight:bold;padding:1px 6px;border-radius:3px;}
       .hero-badge{display:none;}
       .num{text-align:right;} .qty{text-align:center;}
@@ -1391,13 +1484,15 @@ function logEstimate(action){
     const quoteData = gatherQuoteData();
     const link = location.origin + location.pathname + '?quote=' +
       encodeURIComponent(b64EncodeUnicode(JSON.stringify(quoteData)));
-    const tierTotals = d.selectedTiers.map(t => ({ label: t.label, total: d.optTotal + t.total }));
-    const optionsSummary = tierTotals.length
+    const net = v => Math.max(0, v - d.disc);
+    const tierTotals = d.selectedTiers.map(t => ({ label: t.label, total: net(d.optTotal + t.total) }));
+    const optionsSummary = (tierTotals.length
       ? tierTotals.map(t => plainText(t.label) + ': ' + money(t.total)).join(' | ')
-      : 'No encapsulation option: ' + money(d.optTotal);
+      : 'No encapsulation option: ' + money(net(d.optTotal)))
+      + (d.disc ? ' | Google review discount: -' + money(d.disc) : '');
     const projectTotal = tierTotals.length
       ? Math.min.apply(null, tierTotals.map(t => t.total))
-      : d.optTotal;
+      : net(d.optTotal);
     const lineItems = d.items.filter(i => !i.isTier)
       .map(i => plainText(i.name) + (i.qty && i.qty !== '1' ? ' x' + i.qty : '') + ' (' + (i.isFree ? 'FREE' : money(i.total)) + ')')
       .join('; ');
