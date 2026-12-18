@@ -108,6 +108,8 @@ textarea{min-height:84px;resize:vertical}
 .info div{margin:3px 0}
 .muted{color:var(--mute);font-size:14px}
 .okt{color:var(--ok);font-weight:700}
+.split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 2px;font-weight:700;font-size:16px;min-height:44px;cursor:pointer}
+.split input{width:24px;height:24px;margin:0;accent-color:var(--ok)}
 .link{background:none;border:0;color:var(--mute);text-decoration:underline;padding:8px 0;font-size:14px;min-height:40px}
 .opt{display:grid;grid-template-columns:minmax(0,1fr) 120px 40px;gap:8px;align-items:center;margin-top:6px}
 .opt input{margin:0}
@@ -192,6 +194,9 @@ const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDat
 const lastDay = c => c.job && c.job.date ? addDays(c.job.date, jobDays(c) - 1) : '';
 const SOURCES = ['Facebook','Phone call','Referral','Web form','Other'];
 const jobTotal = c => { const j = c.job || {}; return j.total != null ? j.total : null; };
+// A payment that went to Kevin or William (not the business account) still has to be split with the other partner.
+const partnerOf = who => who === 'Kevin' ? 'William' : who === 'William' ? 'Kevin' : '';
+const needsSplit = c => !!(c.pay && c.pay.paid && partnerOf(c.pay.by) && !c.pay.split);
 
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
 
@@ -236,7 +241,7 @@ function nextLine(c){
   if(s === 'est') return `<span>Estimate out ${esc((c.est.options || []).map(o => money(o.total)).join(' / '))}</span><span class="pill warn">Closed?</span>`;
   if(s === 'jobs') return `<span>${j.date ? 'Job ' + esc(fmtDay(j.date)) + (jobDays(c) > 1 ? ' (' + jobDays(c) + ' days)' : '') : 'Closed, no date yet'} ${esc(money(j.total))}</span>${j.cal ? '' : '<span class="pill warn">Not on calendar</span>'}`;
   if(s === 'unpaid') return `<span>Done ${esc(fmtDay(lastDay(c)))}, ${esc(money(j.total))}</span><span class="pill warn">Not paid</span>`;
-  if(s === 'paid') return `<span>${esc(money(c.pay.amount))} paid</span><span class="pill ok">${c.pay.by === 'Business account' ? 'In business account' : esc(c.pay.by || '') + ' has it'}</span>`;
+  if(s === 'paid') return `<span>${esc(money(c.pay.amount))} paid</span><span class="pill ok">${c.pay.by === 'Business account' ? 'In business account' : esc(c.pay.by || '') + ' has it'}</span>${partnerOf(c.pay.by) ? (c.pay.split ? '<span class="pill ok">Split</span>' : '<span class="pill warn">Not split yet</span>') : ''}`;
   return '<span class="muted">Did not go ahead</span>';
 }
 function sortKey(c){
@@ -337,6 +342,8 @@ function render(){
   if(loaded && !online) ban.push('Can\'t reach the client list right now. Check your signal; changes will not save until it\'s back.');
   if(loaded && online && !settings.william) ban.push('Add William\'s email so he\'s invited to every inspection and job. <button data-act="settings">Add it</button>');
   if(counts.unpaid) { const tot = clients.filter(c => stage(c) === 'unpaid').reduce((a,c) => a + (jobTotal(c) || 0), 0); ban.push(`<b>${counts.unpaid} finished job${counts.unpaid > 1 ? 's' : ''} not marked paid</b> (${esc(money(tot))}). <button data-tab="unpaid">See them</button>`); }
+  const unsplit = clients.filter(needsSplit);
+  if(unsplit.length) ban.push(`<b>${unsplit.length} payment${unsplit.length > 1 ? 's' : ''} not split yet</b> (${unsplit.map(c => esc(firstName(c.name)) + ': ' + esc(c.pay.by) + ' has it').join(', ')}). <button data-tab="paid">See them</button>`);
   $('#banner').innerHTML = ban.map(b => `<div class="note">${b}</div>`).join('');
   if(!loaded){ return; }
   const ql = q.trim().toLowerCase();
@@ -425,7 +432,7 @@ function renderSheet(){
   h += `</div>`;
   if(j.closed === true){
     h += `<div class="box"><h3><i>4</i>Payment${pay.paid ? '<span class="st okt">Paid</span>' : ''}</h3>`;
-    if(pay.paid) h += `<p><b>${esc(money(pay.amount))}</b> paid ${esc(fmtDay(pay.date))}${pay.method ? ' by ' + esc(pay.method.toLowerCase()) : ''}. ${pay.by === 'Business account' ? 'It went into the <b>business account</b>.' : `<b>${esc(pay.by)}</b> has it.`}</p><button class="link" data-act="unpay">Undo paid</button>`;
+    if(pay.paid) h += `<p><b>${esc(money(pay.amount))}</b> paid ${esc(fmtDay(pay.date))}${pay.method ? ' by ' + esc(pay.method.toLowerCase()) : ''}. ${pay.by === 'Business account' ? 'It went into the <b>business account</b>.' : `<b>${esc(pay.by)}</b> has it.`}</p>${partnerOf(pay.by) ? `<label class="split"><input type="checkbox" data-act="split"${pay.split ? ' checked' : ''}> Split with ${esc(partnerOf(pay.by))}${pay.split ? `<span class="okt"> Done${pay.splitDate ? ' ' + esc(fmtDay(pay.splitDate)) : ''}</span>` : '<span class="pill warn">Not split yet</span>'}</label>` : ''}<button class="link" data-act="unpay">Undo paid</button>`;
     else h += `<div class="row"><div><label for="p_by">Who got the payment</label>${whoSelect('p_by','',true)}</div><div><label for="p_m">How</label><select id="p_m">${['Check','Cash','Card','Financing','Zelle / Venmo'].map(m => `<option>${m}</option>`).join('')}</select></div></div>
       <div class="row"><div>${field('p_amt','Amount',j.total ?? '','text','inputmode="decimal"')}</div><div>${field('p_date','Date',today(),'date')}</div></div><button class="btn" data-act="pay">Mark paid</button>`;
     h += `</div>`;
@@ -556,6 +563,7 @@ document.addEventListener('click', async e => {
     await save(c.id, {pay:{paid:true, by, method:$('#p_m').value, amount:num($('#p_amt').value), date:$('#p_date').value || today()}}); toast('Marked paid'); return;
   }
   if(a === 'unpay'){ await save(c.id, {pay:{paid:false}}); return; }
+  if(a === 'split'){ t.blur(); const on = !c.pay.split; await save(c.id, {pay: Object.assign({}, c.pay, {split:on, splitDate: on ? today() : ''})}); renderSheet(); toast(on ? 'Marked split' : 'Marked not split'); return; }
   if(a === 'askdel'){ c.confirmDel = true; renderSheet(); return; }
   if(a === 'nodel'){ c.confirmDel = false; renderSheet(); return; }
   if(a === 'del'){ try{ await api('delete', {id: c.id}); clients = clients.filter(x => x.id !== c.id); closeSheet(); toast('Deleted'); } catch(err){ toast('Could not delete'); } return; }
